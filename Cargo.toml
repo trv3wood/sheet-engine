@@ -8,3 +8,8 @@ crate-type = ["cdylib", "staticlib"]
 
 [build-dependencies]
 cmake = "0.1.54"
+lalrpop = "0.22.1"
+
+[dependencies]
+lalrpop-util = { version = "0.22.1", features = ["lexer"] }
+lazy_static = "1.5.0"

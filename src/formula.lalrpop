@@ -1,0 +1,95 @@
+use std::str::FromStr;
+use crate::ast::{self, Op, Formula};
+grammar;
+
+pub Expr: Formula = {
+    <logical:LogicalOrExpr> => *logical,
+};
+
+LogicalOrExpr: Box<Formula> = {
+    <LogicalAndExpr>,
+    <l:LogicalOrExpr> "||" <r:LogicalAndExpr> => Box::new(Formula::binary_op(Op::Or, l, r)),
+};
+
+LogicalAndExpr: Box<Formula> = {
+    <CompareExpr>,
+    <l:LogicalAndExpr> "&&" <r:CompareExpr> => Box::new(Formula::binary_op(Op::And, l, r)),
+};
+
+// 完整的运算符优先级层次示例
+CompareExpr: Box<Formula> = {
+    <AddSubExpr>,
+    <l:AddSubExpr> "==" <r:AddSubExpr> => Box::new(Formula::binary_op(Op::Eq, l, r)),
+    <l:AddSubExpr> "!=" <r:AddSubExpr> => Box::new(Formula::binary_op(Op::Ne, l, r)),
+    <l:AddSubExpr> ">" <r:AddSubExpr> =>  Box::new(Formula::binary_op(Op::Gt, l, r)),
+    <l:AddSubExpr> ">=" <r:AddSubExpr> => Box::new(Formula::binary_op(Op::Ge, l, r)),
+    <l:AddSubExpr> "<" <r:AddSubExpr> =>  Box::new(Formula::binary_op(Op::Lt, l, r)),
+    <l:AddSubExpr> "<=" <r:AddSubExpr> => Box::new(Formula::binary_op(Op::Le, l, r)),
+};
+
+AddSubExpr: Box<Formula> = {
+    <MulDivExpr>,
+    <l:AddSubExpr> "+" <r:MulDivExpr> => Box::new(Formula::binary_op(Op::Add, l, r)),
+    <l:AddSubExpr> "-" <r:MulDivExpr> => Box::new(Formula::binary_op(Op::Sub, l, r)),
+};
+
+MulDivExpr: Box<Formula> = {
+    <PowerExpr>,
+    <l:MulDivExpr> "*" <r:PowerExpr> => Box::new(Formula::binary_op(Op::Mul, l, r)),
+    <l:MulDivExpr> "/" <r:PowerExpr> => Box::new(Formula::binary_op(Op::Div, l, r)),
+};
+
+PowerExpr: Box<Formula> = {
+    <UnaryExpr>,
+    <l:UnaryExpr> "^" <r:PowerExpr> => Box::new(Formula::binary_op(Op::Pow, l, r)),
+};
+
+UnaryExpr: Box<Formula> = {
+    <PrimaryExpr>,
+    "-" <UnaryExpr> => Box::new(Formula::UnaryOp(Op::Neg, <>)),
+    "+" <UnaryExpr> => <>,
+};
+
+PrimaryExpr: Box<Formula> = {
+    <f:FnCall> => Box::new(ast::Formula::Func(f.0.to_string(), f.1)),
+    <CellRef> => Box::new(ast::Formula::CellRef(<>)),
+    <r:Range> => Box::new(ast::Formula::Range(r.0, r.1)),
+    <Num> => Box::new(ast::Formula::Number(<>)),
+    "(" <LogicalOrExpr> ")" => <>,
+};
+
+
+FnCall: (&'input str, Vec<ast::Formula>) = {
+    <i:Ident> "(" <a:Args> ")" => (i, a),
+};
+
+Ident: &'input str = r"[a-zA-Z_]*";
+
+Args = Comma<Expr>;
+
+Comma<T>: Vec<T> = {
+    <mut v:(<T> ",")*> <e:T?> => match e {
+        None => v,
+        Some(e) => {
+            v.push(e);
+            v
+        }
+    }
+};
+
+CellRef: ast::Cell = {
+    <r:r"[A-Za-z]+\$?[0-9]+"> => ast::Cell::from(r)
+};
+
+Range: (ast::Cell, ast::Cell) = {
+    <start:CellRef> ":" <end:CellRef> => (start, end),
+};
+
+Num: f64 = {
+    // 匹配标准浮点数格式：
+    // 1. 可选符号
+    // 2. 整数部分或小数部分（至少有一个数字）
+    // 3. 可选指数部分
+    r"-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?" => 
+        f64::from_str(<>).unwrap(),
+};
