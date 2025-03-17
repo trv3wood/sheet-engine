@@ -2,15 +2,67 @@ use std::os::raw::c_void;
 
 use crate::model_get_data;
 
-// ast.rs
+/// # An abstract syntax tree representing a formula
+///
+/// ## Methods
+///
+/// - `range(cell1: (usize, usize), cell2: (usize, usize)) -> Self`:
+///
+///   Creates a new `Formula` representing a range of cells from `cell1` to `cell2`.
+///
+/// - `cell(col: usize, row: usize) -> Self`:
+///
+///   Creates a new `Formula` representing a reference to a single cell at the specified column and row.
+///
+/// - `binary_op(op: Op, lhs: Box<Formula>, rhs: Box<Formula>) -> Self`:
+
+///   Creates a new `Formula` representing a binary operation between two formulas.
+///
+/// - `count(args: &Vec<Formula>) -> f64`:
+
+///   Counts the number of cells or ranges in the given arguments.
+///
+/// - `sum(args: &Vec<Formula>, sheet: *const c_void) -> f64`:
+
+///   Sums the values of the given arguments, evaluating each formula in the context of the provided sheet.
+///
+/// - `eval(&self, sheet: *const c_void) -> f64`:
+
+///   Evaluates the formula in the context recursively of the provided sheet and returns the result as a `f64`.
+///
+/// ## Variants
+///
+/// - `Formula::Number(n)`:
+
+///   Represents a numeric constant.
+///
+/// - `Formula::CellRef(cell)`:
+
+///   Represents a reference to a single cell.
+///
+/// - `Formula::Range(cell1, cell2)`:
+
+///   Represents a range of cells from `cell1` to `cell2`.
+///
+/// - `Formula::Func(name, args)`:
+
+///   Represents a function call with a name and arguments.
+///
+/// - `Formula::BinOp(op)`:
+
+///   Represents a binary operation.
+///
+/// - `Formula::UnaryOp(op, expr)`:
+
+///   Represents a unary operation.
 #[derive(Debug, PartialEq)]
 pub enum Formula {
-    Number(f64),
-    CellRef(Cell),
-    Range(Cell, Cell),
-    Func(String, Vec<Formula>),
-    BinOp(BinaryOp),
-    UnaryOp(Op, Box<Formula>),
+    Number(f64),                 // 数字
+    CellRef(Cell),               // 单元格引用
+    Range(Cell, Cell),           // 单元格范围
+    Func(String, Vec<Formula>),  // 函数调用
+    BinOp(BinaryOp),             // 二元操作符
+    UnaryOp(Op, Box<Formula>),   // 一元操作符
 }
 impl Formula {
     pub fn range(cell1: (usize, usize), cell2: (usize, usize)) -> Self {
