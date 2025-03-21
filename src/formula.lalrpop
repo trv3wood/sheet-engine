@@ -46,6 +46,7 @@ PowerExpr: Box<Formula> = {
 
 UnaryExpr: Box<Formula> = {
     <PrimaryExpr>,
+    <PrimaryExpr> "%" => Box::new(Formula::UnaryOp(Op::Perc, <>)),
     "-" <UnaryExpr> => Box::new(Formula::UnaryOp(Op::Neg, <>)),
     "+" <UnaryExpr> => <>,
 };

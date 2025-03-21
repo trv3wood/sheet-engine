@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# 构建项目
+cargo build || exit 1
+
+# 创建目标目录
+mkdir -p lib
+
+# 复制调试版动态库和静态库
+find target/debug -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -exec cp -f {} lib \;
+
+# 复制发布版动态库和静态库
+find target/release -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -exec cp -f {} lib \;

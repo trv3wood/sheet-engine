@@ -57,8 +57,12 @@ fn main() {
 
     let lib_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("build");
     copy_lib(&lib_dir);
-    println!("cargo:rustc-link-search=dylib={}", lib_dir.display());
+    if cfg!(target_os = "windows") {
+        println!("cargo:rustc-link-search=dylib={}", lib_dir.display());
+    } else {
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
+    }
     println!("cargo:rustc-link-lib=dylib=modelwrapper");
-    
+
     lalrpop::process_src().unwrap();
 }

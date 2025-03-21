@@ -1,70 +1,142 @@
-use std::os::raw::c_void;
-
-use crate::model_get_data;
-
-/// # An abstract syntax tree representing a formula
-///
-/// ## Methods
-///
-/// - `range(cell1: (usize, usize), cell2: (usize, usize)) -> Self`:
-///
-///   Creates a new `Formula` representing a range of cells from `cell1` to `cell2`.
-///
-/// - `cell(col: usize, row: usize) -> Self`:
-///
-///   Creates a new `Formula` representing a reference to a single cell at the specified column and row.
-///
-/// - `binary_op(op: Op, lhs: Box<Formula>, rhs: Box<Formula>) -> Self`:
-
-///   Creates a new `Formula` representing a binary operation between two formulas.
-///
-/// - `count(args: &Vec<Formula>) -> f64`:
-
-///   Counts the number of cells or ranges in the given arguments.
-///
-/// - `sum(args: &Vec<Formula>, sheet: *const c_void) -> f64`:
-
-///   Sums the values of the given arguments, evaluating each formula in the context of the provided sheet.
-///
-/// - `eval(&self, sheet: *const c_void) -> f64`:
-
-///   Evaluates the formula in the context recursively of the provided sheet and returns the result as a `f64`.
-///
-/// ## Variants
-///
-/// - `Formula::Number(n)`:
-
-///   Represents a numeric constant.
-///
-/// - `Formula::CellRef(cell)`:
-
-///   Represents a reference to a single cell.
-///
-/// - `Formula::Range(cell1, cell2)`:
-
-///   Represents a range of cells from `cell1` to `cell2`.
-///
-/// - `Formula::Func(name, args)`:
-
-///   Represents a function call with a name and arguments.
-///
-/// - `Formula::BinOp(op)`:
-
-///   Represents a binary operation.
-///
-/// - `Formula::UnaryOp(op, expr)`:
-
-///   Represents a unary operation.
+use std::{
+    ops::{Add, Div, Mul, Neg, Sub},
+    os::raw::c_void,
+};
+fn get_cell_data(sheet: *const c_void, cell: &Cell) -> f64 {
+    unsafe { crate::model_get_data(sheet, cell.row as i32, cell.col as i32) }
+}
+fn model_get_data(sheet: *const c_void, row: usize, col: usize) -> f64 {
+    unsafe { crate::model_get_data(sheet, row as i32, col as i32) }
+}
+/// 表示公式的抽象语法树
 #[derive(Debug, PartialEq)]
 pub enum Formula {
-    Number(f64),                 // 数字
-    CellRef(Cell),               // 单元格引用
-    Range(Cell, Cell),           // 单元格范围
-    Func(String, Vec<Formula>),  // 函数调用
-    BinOp(BinaryOp),             // 二元操作符
-    UnaryOp(Op, Box<Formula>),   // 一元操作符
+    /// 数字
+    Number(f64),
+    /// 单元格引用
+    CellRef(Cell),
+    /// 单元格范围
+    Range(Cell, Cell),
+    /// 函数调用
+    Func(String, Vec<Formula>),
+    /// 二元操作符
+    BinOp(BinaryOp),
+    /// 一元操作符
+    UnaryOp(Op, Box<Formula>),
+}
+
+impl Add for Eval {
+    type Output = Eval;
+
+    fn add(self, rhs: Eval) -> Eval {
+        match (&self, &rhs) {
+            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
+            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
+            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+            _ => Eval::Number(&self.to_f64() + rhs.to_f64()),
+        }
+    }
+}
+
+impl Sub for Eval {
+    type Output = Eval;
+
+    fn sub(self, rhs: Eval) -> Eval {
+        match (&self, &rhs) {
+            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
+            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
+            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+            _ => Eval::Number(&self.to_f64() - rhs.to_f64()),
+        }
+    }
+}
+
+impl Mul for Eval {
+    type Output = Eval;
+
+    fn mul(self, rhs: Eval) -> Eval {
+        match (&self, &rhs) {
+            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
+            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
+            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+            _ => Eval::Number(&self.to_f64() * rhs.to_f64()),
+        }
+    }
+}
+
+impl Div for Eval {
+    type Output = Eval;
+
+    fn div(self, rhs: Eval) -> Eval {
+        match (&self, &rhs) {
+            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
+            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
+            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+            _ => Eval::Number(&self.to_f64() / rhs.to_f64()),
+        }
+    }
+}
+
+impl Neg for Eval {
+    type Output = Eval;
+
+    fn neg(self) -> Eval {
+        match self {
+            Eval::Number(n) => Eval::Number(-n),
+            Eval::Integer(n) => Eval::Integer(-n),
+            Eval::Boolean(b) => Eval::Boolean(!b),
+            _ => return self,
+        }
+    }
+}
+/// 评估的结果
+///
+/// Evaluation result
+#[derive(Debug)]
+pub enum Eval {
+    Boolean(bool),
+    Number(f64),
+    ErrMsg(String),
+    Integer(i32),
+}
+impl Eval {
+    pub fn to_f64(&self) -> f64 {
+        match self {
+            Eval::Number(n) => *n,
+            Eval::Integer(n) => *n as f64,
+            Eval::Boolean(b) => *b as i32 as f64,
+            _ => 0.0,
+        }
+    }
+    pub fn to_bool(&self) -> bool {
+        match self {
+            Eval::Boolean(b) => *b,
+            Eval::Number(n) => *n != 0.0,
+            Eval::Integer(n) => *n != 0,
+            _ => false,
+        }
+    }
+    pub fn to_string(&self) -> String {
+        match self {
+            Eval::ErrMsg(s) => s.to_string(),
+            Eval::Boolean(b) => b.to_string(),
+            Eval::Integer(n) => n.to_string(),
+            Eval::Number(n) => n.to_string(),
+        }
+    }
+    pub fn to_integer(&self) -> i32 {
+        match self {
+            Eval::Integer(n) => *n,
+            Eval::Number(n) => *n as i32,
+            Eval::Boolean(b) => *b as i32,
+            _ => 0,
+        }
+    }
 }
 impl Formula {
+    ///   创建一个新的 `Formula`，表示从 `cell1` 到 `cell2` 的单元格范围。
+    ///
+    /// Creates a new `Formula` representing a range of cells from `cell1` to `cell2`.
     pub fn range(cell1: (usize, usize), cell2: (usize, usize)) -> Self {
         Formula::Range(
             Cell {
@@ -77,44 +149,107 @@ impl Formula {
             },
         )
     }
+    ///   创建一个新的 `Formula`，表示对指定列和行的单个单元格的引用。
+    ///
+    /// Creates a new `Formula` representing a reference to a single cell at the specified column and row.
     pub fn cell(col: usize, row: usize) -> Self {
         Formula::CellRef(Cell { col, row })
     }
 
+    ///   创建一个新的 `Formula`，表示两个公式之间的二元操作。
+    ///
+    /// Creates a new `Formula` representing a binary operation between two formulas.
     pub fn binary_op(op: Op, lhs: Box<Formula>, rhs: Box<Formula>) -> Self {
         Formula::BinOp(BinaryOp::new(op, lhs, rhs))
     }
 
-    fn count(args: &Vec<Formula>) -> f64 {
-        args.iter().fold(0.0, |acc, x| {
+    fn count(args: &Vec<Formula>) -> Eval {
+        let v = args.iter().fold(0, |acc, x| {
             if let Formula::Range(beg, end) = x {
-                acc + (beg.range_size(end) as f64)
+                acc + (beg.range_size(end))
             } else {
-                acc + 1.0
+                acc + 1
             }
-        })
+        });
+        Eval::Integer(v as i32)
     }
 
-    fn sum(args: &Vec<Formula>, sheet: *const c_void) -> f64 {
-        args.iter().map(|arg| arg.eval(sheet)).sum()
+    fn sum(args: &Vec<Formula>, sheet: *const c_void) -> Eval {
+        Eval::Number(args.iter().map(|arg| arg.eval(sheet).to_f64()).sum())
     }
 
-    pub fn eval(&self, sheet: *const c_void) -> f64 {
+    fn max(args: &Vec<Formula>, sheet: *const c_void) -> Eval {
+        Eval::Number(
+            args.iter()
+                .map(|arg| {
+                    if let Formula::Range(beg, end) = arg {
+                        beg.range_max(end, sheet)
+                    } else {
+                        arg.eval(sheet).to_f64()
+                    }
+                })
+                .fold(
+                    std::f64::NEG_INFINITY,
+                    |acc, x| if x > acc { x } else { acc },
+                ),
+        )
+    }
+
+    fn min(args: &Vec<Formula>, sheet: *const c_void) -> Eval {
+        Eval::Number(
+            args.iter()
+                .map(|arg| {
+                    if let Formula::Range(beg, end) = arg {
+                        beg.range_min(end, sheet)
+                    } else {
+                        arg.eval(sheet).to_f64()
+                    }
+                })
+                .fold(std::f64::INFINITY, |acc, x| if x < acc { x } else { acc }),
+        )
+    }
+
+    fn any(args: &Vec<Formula>, sheet: *const c_void) -> Eval {
+        Eval::Boolean(args.iter().any(|arg| {
+            if let Formula::Range(beg, end) = arg {
+                beg.range_any(end, sheet)
+            } else {
+                arg.eval(sheet).to_bool()
+            }
+        }))
+    }
+
+    fn all(args: &Vec<Formula>, sheet: *const c_void) -> Eval {
+        Eval::Boolean(args.iter().all(|arg| {
+            if let Formula::Range(beg, end) = arg {
+                beg.range_all(end, sheet)
+            } else {
+                arg.eval(sheet).to_bool()
+            }
+        }))
+    }
+
+    ///  递归评估此公式并返回结果。
+    ///  
+    ///  evaluate this formula recursively and return the result.
+    pub fn eval(&self, sheet: *const c_void) -> Eval {
         match self {
-            Formula::Number(n) => *n,
+            Formula::Number(n) => Eval::Number(*n),
             Formula::CellRef(cell) => {
-                // dbg!(cell);
-                unsafe { model_get_data(sheet, cell.row as i32, cell.col as i32) }
+                let v = get_cell_data(sheet, cell);
+                Eval::Number(v)
             }
             Formula::Range(cell1, cell2) => {
-                // dbg!(cell1, cell2);
                 let mut sum = 0.0;
+                if cell1.col > cell2.col || cell1.row > cell2.row {
+                    return Eval::ErrMsg("Invalid range".to_string());
+                }
                 for row in cell1.row..=cell2.row {
                     for col in cell1.col..=cell2.col {
-                        sum += unsafe { model_get_data(sheet, row as i32, col as i32) };
+                        sum += model_get_data(sheet, row, col);
                     }
                 }
-                sum
+                Eval::Number(sum)
             }
             Formula::Func(name, args) => {
                 dbg!(name, args);
@@ -123,10 +258,11 @@ impl Formula {
                     "SUM" => Self::sum(args, sheet),
                     "COUNT" => Self::count(args),
                     "AVG" => Self::sum(args, sheet) / Self::count(args),
-                    _ => {
-                        eprintln!("Unsupported function: {}", name);
-                        0.0
-                    }
+                    "MAX" => Self::max(args, sheet),
+                    "MIN" => Self::min(args, sheet),
+                    "AND" => Self::all(args, sheet),
+                    "OR" => Self::any(args, sheet),
+                    _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
                 }
             }
             Formula::BinOp(op) => {
@@ -136,18 +272,35 @@ impl Formula {
                     Op::Sub => op.lhs.eval(sheet) - op.rhs.eval(sheet),
                     Op::Mul => op.lhs.eval(sheet) * op.rhs.eval(sheet),
                     Op::Div => op.lhs.eval(sheet) / op.rhs.eval(sheet),
-                    Op::Pow => op.lhs.eval(sheet).powf(op.rhs.eval(sheet)),
-                    Op::Eq => (op.lhs.eval(sheet) == op.rhs.eval(sheet)) as i32 as f64,
-                    Op::Ne => (op.lhs.eval(sheet) != op.rhs.eval(sheet)) as i32 as f64,
-                    Op::Gt => (op.lhs.eval(sheet) > op.rhs.eval(sheet)) as i32 as f64,
-                    Op::Ge => (op.lhs.eval(sheet) >= op.rhs.eval(sheet)) as i32 as f64,
-                    Op::Lt => (op.lhs.eval(sheet) < op.rhs.eval(sheet)) as i32 as f64,
-                    Op::Le => (op.lhs.eval(sheet) <= op.rhs.eval(sheet)) as i32 as f64,
+                    Op::Pow => Eval::Number(
+                        op.lhs
+                            .eval(sheet)
+                            .to_f64()
+                            .powf(op.rhs.eval(sheet).to_f64()),
+                    ),
+                    Op::Eq => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() == op.rhs.eval(sheet).to_f64())
+                    }
+                    Op::Ne => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() != op.rhs.eval(sheet).to_f64())
+                    }
+                    Op::Gt => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() > op.rhs.eval(sheet).to_f64())
+                    }
+                    Op::Ge => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() >= op.rhs.eval(sheet).to_f64())
+                    }
+                    Op::Lt => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() < op.rhs.eval(sheet).to_f64())
+                    }
+                    Op::Le => {
+                        Eval::Boolean(op.lhs.eval(sheet).to_f64() <= op.rhs.eval(sheet).to_f64())
+                    }
                     Op::And => {
-                        (op.lhs.eval(sheet) != 0.0 && op.rhs.eval(sheet) != 0.0) as i32 as f64
+                        Eval::Boolean(op.lhs.eval(sheet).to_bool() && op.rhs.eval(sheet).to_bool())
                     }
                     Op::Or => {
-                        (op.lhs.eval(sheet) != 0.0 || op.rhs.eval(sheet) != 0.0) as i32 as f64
+                        Eval::Boolean(op.lhs.eval(sheet).to_bool() || op.rhs.eval(sheet).to_bool())
                     }
                     Op::Neg => -op.lhs.eval(sheet),
                     _ => unreachable!(),
@@ -155,23 +308,29 @@ impl Formula {
             }
             Formula::UnaryOp(op, expr) => match op {
                 Op::Neg => -expr.eval(sheet),
-                Op::Perc => expr.eval(sheet) / 100.0,
+                Op::Perc => Eval::Number(expr.eval(sheet).to_f64() / 100.0),
                 _ => unreachable!(),
             },
         }
     }
 }
 
+/// 单元格的引用
 #[derive(Debug, PartialEq)]
 pub struct Cell {
     pub col: usize,
     pub row: usize,
 }
 impl Cell {
+    /// 从给定的单元格字符串创建一个新的 `Cell`。
+    /// # 用例
+    /// ```rust
+    /// let cell = Cell::from("A1");
+    /// assert_eq!(cell, Cell { col: 0, row: 0 });
+    /// ```
     pub fn from(cell: &str) -> Self {
         let first_digit = cell.find(|c: char| c.is_ascii_digit()).unwrap();
         let (excel_col, row) = cell.split_at(first_digit);
-        // dbg!(row, excel_col);
         let col = Self::excel_column_to_index(excel_col);
         let row = row.parse::<usize>().unwrap() - 1;
         Self { col, row }
@@ -182,8 +341,72 @@ impl Cell {
             .fold(0, |acc, c| acc * 26 + c as usize - 'A' as usize + 1)
             - 1
     }
+    /// 返回范围的大小
+    ///
+    /// Returns the size of the range
+    /// ## 用例
+    /// ```rust
+    /// let cell1 = Cell { col: 0, row: 0 };
+    /// let cell2 = Cell { col: 1, row: 1 };
+    /// assert_eq!(cell1.range_size(&cell2), 4);
+    /// ```
     pub fn range_size(&self, other: &Self) -> usize {
         (other.col - self.col + 1) * (other.row - self.row + 1)
+    }
+    /// 返回范围的最大值
+    /// Returns the maximum value of the range
+    /// ## 用例
+    /// ```rust
+    /// let cell1 = Cell { col: 0, row: 0 };
+    /// let cell2 = Cell { col: 1, row: 1 };
+    /// let sheet: *const c_void = /* sheet ptr */;
+    /// assert_eq!(cell1.range_max(&cell2, sheet), 0.0);
+    pub fn range_max(&self, other: &Self, sheet: *const c_void) -> f64 {
+        let mut max = std::f64::NEG_INFINITY;
+        for row in self.row..=other.row {
+            for col in self.col..=other.col {
+                max = max.max(model_get_data(sheet, row, col));
+            }
+        }
+        max
+    }
+    /// 返回范围的最小值
+    ///
+    /// Returns the minimum value of the range
+    pub fn range_min(&self, other: &Self, sheet: *const c_void) -> f64 {
+        let mut min = std::f64::INFINITY;
+        for row in self.row..=other.row {
+            for col in self.col..=other.col {
+                min = min.min(model_get_data(sheet, row, col));
+            }
+        }
+        min
+    }
+    /// 如果范围中的任何单元格包含非零值，则返回 `true`。
+    ///
+    /// Returns `true` if any cell in the range contains a non-zero value.
+    pub fn range_any(&self, other: &Self, sheet: *const c_void) -> bool {
+        for row in self.row..=other.row {
+            for col in self.col..=other.col {
+                if model_get_data(sheet, row, col) != 0.0 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    /// 如果范围中的所有单元格都包含非零值，则返回 `true`。
+    ///
+    /// Returns `true` if all cells in the range contain a non-zero value.
+    pub fn range_all(&self, other: &Self, sheet: *const c_void) -> bool {
+        for row in self.row..=other.row {
+            for col in self.col..=other.col {
+                if model_get_data(sheet, row, col) == 0.0 {
+                    return false;
+                }
+            }
+        }
+        true
     }
 }
 
@@ -293,10 +516,16 @@ mod tests {
     }
 }
 
+/// 二元操作符
+///
+/// Binary operator
 #[derive(Debug, PartialEq)]
 pub struct BinaryOp {
+    /// 操作符
     pub op: Op,
+    /// 左操作数
     pub lhs: Box<Formula>,
+    /// 右操作数
     pub rhs: Box<Formula>,
 }
 impl BinaryOp {
@@ -305,6 +534,9 @@ impl BinaryOp {
     }
 }
 
+/// 运算符
+///
+/// Operator
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Op {
     Add,
