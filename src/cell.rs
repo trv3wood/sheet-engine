@@ -160,20 +160,14 @@ impl CellRange {
     pub fn min(&self, sheet: &Sheet) -> f64 {
         match self {
             Self::RowRange(start, end) => {
-                let mut min = std::f64::INFINITY;
-                let end = *end.min(&(sheet.row_count - 1));
-                for row in *start..=end {
-                    min = min.min(sheet.model_get_data(row, 0));
-                }
-                min
+                let beg_cell = Cell::new(*start, 0);
+                let end_cell = Cell::new(*end, sheet.col_count - 1);
+                beg_cell.range_min(&end_cell, sheet)
             }
             Self::ColRange(start, end) => {
-                let mut min = std::f64::INFINITY;
-                let end = *end.min(&(sheet.col_count - 1));
-                for col in *start..=end {
-                    min = min.min(sheet.model_get_data(0, col));
-                }
-                min
+                let beg_cell = Cell::new(0, *start);
+                let end_cell = Cell::new(sheet.row_count - 1, *end);
+                beg_cell.range_min(&end_cell, sheet)
             }
             Self::Range(start, end) => start.range_min(end, sheet),
         }
