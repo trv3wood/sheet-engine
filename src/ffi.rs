@@ -1,4 +1,4 @@
-use std::os::raw::c_void;
+use std::{ffi::CString, os::raw::c_void};
 
 use crate::cell::Cell;
 
@@ -23,5 +23,27 @@ impl Sheet {
     }
     pub fn model_get_data(&self, row: usize, col: usize) -> f64 {
         unsafe { crate::model_get_data(self.ptr, row as i32, col as i32) }
+    }
+    pub fn model_get_string(&self, row: usize, col: usize) -> String {
+        let c_str = unsafe { crate::model_get_string(self.ptr, row as i32, col as i32) };
+        let c_str = unsafe { std::ffi::CStr::from_ptr(c_str) };
+        c_str.to_string_lossy().into_owned()
+    }
+    pub fn vlookup(&self, key: String, start: Cell, end: Cell, index: usize, exact: bool) -> String {
+        let c_str = unsafe {
+            crate::vlookup(
+                self.ptr,
+                CString::new(key).unwrap().into_raw(),
+                index as i32,
+                start.row as i32,
+                start.col as i32,
+                end.row as i32,
+                end.col as i32,
+                exact
+            )
+        };
+        let string = unsafe { std::ffi::CStr::from_ptr(c_str) }.to_str().unwrap().to_string();
+        unsafe { crate::free_char_ptr(c_str) };
+        string
     }
 }

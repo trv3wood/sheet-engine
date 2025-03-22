@@ -1,7 +1,7 @@
 use crate::ffi::Sheet;
 
 /// 单元格的引用
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Cell {
     pub row: usize,
     pub col: usize,
@@ -123,6 +123,20 @@ pub enum CellRange {
 }
 
 impl CellRange {
+    pub fn start(&self) -> Cell {
+        match self {
+            Self::RowRange(start, _) => Cell::new(*start, 0),
+            Self::ColRange(_, start) => Cell::new(0, *start),
+            Self::Range(start, _) => *start,
+        }
+    }
+    pub fn end(&self, sheet: &Sheet) -> Cell {
+        match self {
+            Self::RowRange(_, end) => Cell::new(*end, sheet.col_count - 1),
+            Self::ColRange(_, end) => Cell::new(sheet.row_count - 1, *end),
+            Self::Range(_, end) => *end,
+        }
+    }
     pub fn col_range(cols: &str) -> Self {
         let (start_col, end_col) = cols
             .split_once(":")

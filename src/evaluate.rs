@@ -9,6 +9,7 @@ pub enum Eval {
     Number(f64),
     ErrMsg(String),
     Integer(i32),
+    Text(String),
 }
 impl Eval {
     pub fn to_f64(&self) -> f64 {
@@ -33,6 +34,7 @@ impl Eval {
             Eval::Boolean(b) => b.to_string(),
             Eval::Integer(n) => n.to_string(),
             Eval::Number(n) => n.to_string(),
+            Eval::Text(s) => s.to_string(),
         }
     }
     pub fn to_integer(&self) -> i32 {

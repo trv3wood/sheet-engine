@@ -55,14 +55,17 @@ fn main() {
     }
     dst.generator("Ninja").build_target("modelwrapper").build();
 
-    let lib_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("build");
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let lib_dir = out_dir.join("build");
     copy_lib(&lib_dir);
-    if cfg!(target_os = "windows") {
-        println!("cargo:rustc-link-search=dylib={}", lib_dir.display());
-    } else {
-        println!("cargo:rustc-link-search=native={}", lib_dir.display());
-    }
+    println!("cargo:rustc-link-search=native={}", lib_dir.display());
     println!("cargo:rustc-link-lib=dylib=modelwrapper");
-
+    bindgen::Builder::default()
+        .header("cpp_src/modelwrapper.h")
+        .clang_args(&["-x", "c++"])
+        .generate()
+        .unwrap()
+        .write_to_file(out_dir.join("bindings.rs"))
+        .expect("Couldn't write bindings!");
     lalrpop::process_src().unwrap();
 }

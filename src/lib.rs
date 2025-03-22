@@ -4,8 +4,7 @@
  */
 use crate::ffi::Sheet;
 use std::{
-    ffi::c_uint,
-    os::raw::{c_char, c_double, c_void},
+    os::raw::{c_char, c_void},
     panic, ptr,
 };
 
@@ -21,81 +20,7 @@ mod operation;
 lazy_static! {
     static ref PARSER: formula::ExprParser = formula::ExprParser::new();
 }
-#[link(name = "modelwrapper", kind = "dylib")] // 链接到 C++ 编译的库
-extern "C" {
-    /// 从指定行和列的模型中检索数据。
-    ///
-    /// # 参数
-    ///
-    /// - `model_ptr`: 指向要从中检索数据的 C++ 类型 `DataModel: public QAbstractTableModel` 的指针。
-    /// - `row`: 要检索数据的行索引。
-    /// - `col`: 要检索数据的列索引。
-    ///
-    /// # 返回值
-    ///
-    /// 一个表示指定行和列数据的 `c_double`。
-    ///
-    /// # 安全性
-    ///
-    /// 此函数被标记为 `unsafe`，因为它涉及解引用原始指针。
-    ///
-    /// ---
-    ///
-    /// Retrieves data from a model at the specified row and column.
-    ///
-    /// # Parameters
-    ///
-    /// - `model_ptr`: A pointer to the model from which to retrieve data.
-    /// - `row`: The row index of the data to retrieve.
-    /// - `col`: The column index of the data to retrieve.
-    ///
-    /// # Returns
-    ///
-    /// A `c_double` representing the data at the specified row and column.
-    ///
-    /// # Safety
-    ///
-    /// This function is marked as `unsafe` because it involves dereferencing a raw pointer.
-    pub fn model_get_data(model_ptr: *const c_void, row: i32, col: i32) -> c_double;
-    pub fn model_row_count(model_ptr: *const c_void) -> c_uint;
-    pub fn model_col_count(model_ptr: *const c_void) -> c_uint;
-}
-
-/// 解析公式并使用提供的模型对其进行评估。
-///
-/// # 参数
-///
-/// * `model_ptr` - 指向模型数据的指针。
-/// * `formula` - 包含要解析的公式的C风格字符串。
-/// * `status` - 一个可变的布尔指针，如果解析和评估成功，则设置为`true`，如果失败，则设置为`false`。
-/// * `error_message` - 一个可变的C风格字符串指针，如果解析或评估失败，则设置为错误消息。
-///
-/// # 返回值
-///
-/// 公式评估的结果作为`*mut c_char`返回。如果解析或评估失败，则返回 `"0"`。
-///
-/// # 安全性
-///
-/// 此函数标记为`extern "C"`，并与C风格字符串和指针交互，因此本质上是不安全的。调用者必须确保提供的指针有效，并且`formula`字符串以空字符结尾。
-///
-/// ---
-///
-/// Parses a formula and evaluates it using the provided model.
-///
-/// # Arguments
-///
-/// * `model_ptr` - A pointer to the model data.
-/// * `formula` - A C-style string containing the formula to parse.
-/// * `status` - A mutable pointer to a boolean that will be set to `true` if the parsing and evaluation succeed, or `false` if they fail.
-/// * `error_message` - A mutable pointer to a C-style string that will be set to an error message if parsing or evaluation fails.
-///
-/// # Returns
-///
-/// The result of the formula evaluation as a `*mut c_char`. Returns `"0"` if parsing or evaluation fails.
-///
-/// # Safety
-///
-/// This function is marked as `extern "C"` and interacts with C-style strings and pointers, so it is inherently unsafe. The caller must ensure that the pointers provided are valid and that the `formula` string is null-terminated.
+include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 use std::ffi::{CStr, CString};
 
 /// 解析公式并使用提供的模型对其进行评估。
@@ -141,6 +66,7 @@ pub extern "C" fn rust_parse_data_entry_point(
             }
             Err(error_str) => {
                 unsafe { *status = false };
+                dbg!(&error_str);
                 Err(error_str)
             }
         }
