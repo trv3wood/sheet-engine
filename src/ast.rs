@@ -110,8 +110,6 @@ impl Formula {
             Formula::CellRef(cell) => Eval::Number(sheet.get_cell_data(cell)),
             Formula::RangeRef(range) => Eval::Number(range.sum(sheet)),
             Formula::Func(name, args) => {
-                dbg!(name, args);
-
                 match name.as_str() {
                     "SUM" => Self::sum(args, sheet),
                     "COUNT" => Self::count(args, sheet),
@@ -124,7 +122,6 @@ impl Formula {
                 }
             }
             Formula::BinOp(op) => {
-                // dbg!(op);
                 match op.op {
                     Op::Add => op.lhs.eval(sheet) + op.rhs.eval(sheet),
                     Op::Sub => op.lhs.eval(sheet) - op.rhs.eval(sheet),

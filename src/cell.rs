@@ -79,8 +79,8 @@ impl Cell {
     ///
     /// Returns `true` if any cell in the range contains a non-zero value.
     pub fn range_any(&self, other: &Self, sheet: &Sheet) -> bool {
-        for row in self.row..=other.row.max(sheet.row_count - 1) {
-            for col in self.col..=other.col.max(sheet.col_count - 1) {
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
                 if sheet.model_get_data(row, col) != 0.0 {
                     return true;
                 }
@@ -92,8 +92,8 @@ impl Cell {
     ///
     /// Returns `true` if all cells in the range contain a non-zero value.
     pub fn range_all(&self, other: &Self, sheet: &Sheet) -> bool {
-        for row in self.row..=other.row.max(sheet.row_count - 1) {
-            for col in self.col..=other.col.max(sheet.col_count - 1) {
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
                 if sheet.model_get_data(row, col) == 0.0 {
                     return false;
                 }
@@ -106,8 +106,8 @@ impl Cell {
     /// Returns the sum of the range
     pub fn range_sum(&self, other: &Self, sheet: &Sheet) -> f64 {
         let mut sum = 0.0;
-        for row in self.row..=other.row.max(sheet.row_count - 1) {
-            for col in self.col..=other.col.max(sheet.col_count - 1) {
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
                 sum += sheet.model_get_data(row, col);
             }
         }
@@ -136,7 +136,6 @@ impl CellRange {
         let (start_row, end_row) = rows
             .split_once(":")
             .expect("Invalid row range format. Expected `1:2`");
-        dbg!(start_row, end_row);
         Self::RowRange(
             start_row.parse::<usize>().unwrap() - 1,
             end_row.parse::<usize>().unwrap() - 1,
