@@ -2,7 +2,9 @@
  * # Excel 基本公式解析器
  * [darker112/Table-qt](https://gitee.com/darker112/table-qt) 的Rust插件，用于解析Excel基本公式。
  */
+use crate::ffi::Sheet;
 use std::{
+    ffi::c_uint,
     os::raw::{c_char, c_double, c_void},
     panic, ptr,
 };
@@ -11,6 +13,10 @@ use lalrpop_util::lalrpop_mod;
 use lazy_static::lazy_static;
 lalrpop_mod!(formula);
 pub mod ast;
+mod cell;
+mod evaluate;
+mod ffi;
+mod operation;
 
 lazy_static! {
     static ref PARSER: formula::ExprParser = formula::ExprParser::new();
@@ -32,9 +38,9 @@ extern "C" {
     /// # 安全性
     ///
     /// 此函数被标记为 `unsafe`，因为它涉及解引用原始指针。
-    /// 
+    ///
     /// ---
-    /// 
+    ///
     /// Retrieves data from a model at the specified row and column.
     ///
     /// # Parameters
@@ -51,6 +57,8 @@ extern "C" {
     ///
     /// This function is marked as `unsafe` because it involves dereferencing a raw pointer.
     pub fn model_get_data(model_ptr: *const c_void, row: i32, col: i32) -> c_double;
+    pub fn model_row_count(model_ptr: *const c_void) -> c_uint;
+    pub fn model_col_count(model_ptr: *const c_void) -> c_uint;
 }
 
 /// 解析公式并使用提供的模型对其进行评估。
@@ -121,7 +129,8 @@ pub extern "C" fn rust_parse_data_entry_point(
                 .parse(&input_str[1..])
                 .map_err(|e| CString::new(format!("Parse Error: {:?}", e)).unwrap())?;
             // 执行评估（假设 eval 返回 Result 类型）
-            let eval_result = ast.eval(model_ptr);
+            let sheet = Sheet::new(model_ptr);
+            let eval_result = ast.eval(&sheet);
             Ok(CString::new(eval_result.to_string()).unwrap())
         };
         // 处理业务逻辑结果
@@ -157,10 +166,10 @@ pub extern "C" fn rust_parse_data_entry_point(
                 }
             }
         }
-        Err(_) => {
+        Err(e) => {
             // 处理 panic 情况
             unsafe { *status = false };
-            let panic_msg = CString::new("Rust Panic Occurred").unwrap();
+            let panic_msg = CString::new(format!("Rust Panic Occurred {:?}", e)).unwrap();
             if !error_message.is_null() {
                 unsafe { *error_message = panic_msg.into_raw() };
             }

@@ -54,7 +54,7 @@ UnaryExpr: Box<Formula> = {
 PrimaryExpr: Box<Formula> = {
     <f:FnCall> => Box::new(ast::Formula::Func(f.0.to_string(), f.1)),
     <CellRef> => Box::new(ast::Formula::CellRef(<>)),
-    <r:Range> => Box::new(ast::Formula::Range(r.0, r.1)),
+    <Range> => Box::new(ast::Formula::RangeRef(<>)),
     <Num> => Box::new(ast::Formula::Number(<>)),
     "(" <LogicalOrExpr> ")" => <>,
 };
@@ -78,12 +78,14 @@ Comma<T>: Vec<T> = {
     }
 };
 
-CellRef: ast::Cell = {
-    <r:r"[A-Za-z]+\$?[0-9]+"> => ast::Cell::from(r)
+Range: ast::CellRange = {
+    <start:CellRef> ":" <end:CellRef> => ast::CellRange::Range(start, end),
+    <r"[A-Z]+:[A-Z]+"> => ast::CellRange::col_range(<>),
+    <r"[1-9]\d*:[1-9]\d*"> => ast::CellRange::row_range(<>),
 };
 
-Range: (ast::Cell, ast::Cell) = {
-    <start:CellRef> ":" <end:CellRef> => (start, end),
+CellRef: ast::Cell = {
+    <r:r"[A-Za-z]+\$?[0-9]+"> => ast::Cell::from(r)
 };
 
 Num: f64 = {
