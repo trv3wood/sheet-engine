@@ -6,8 +6,10 @@ use crate::{evaluate::Eval, ffi::Sheet};
 /// 表示公式的抽象语法树
 #[derive(Debug, PartialEq)]
 pub enum Formula {
-    /// 数字
-    Number(f64),
+    /// 浮点数
+    Float(f64),
+    /// 整数
+    Integer(i32),
     /// 单元格引用
     CellRef(Cell),
     /// 单元格范围
@@ -49,11 +51,11 @@ impl Formula {
     }
 
     fn sum(args: &Vec<Formula>, sheet: &Sheet) -> Eval {
-        Eval::Number(args.iter().map(|arg| arg.eval(sheet).to_f64()).sum())
+        Eval::Float(args.iter().map(|arg| arg.eval(sheet).to_f64()).sum())
     }
 
     fn max(args: &Vec<Formula>, sheet: &Sheet) -> Eval {
-        Eval::Number(
+        Eval::Float(
             args.iter()
                 .map(|arg| {
                     if let Formula::RangeRef(range) = arg {
@@ -70,7 +72,7 @@ impl Formula {
     }
 
     fn min(args: &Vec<Formula>, sheet: &Sheet) -> Eval {
-        Eval::Number(
+        Eval::Float(
             args.iter()
                 .map(|arg| {
                     if let Formula::RangeRef(range) = arg {
@@ -120,7 +122,7 @@ impl Formula {
         }
         let val = args[0].eval(sheet).to_f64();
         let scale = 10.0_f64.powi(args[1].eval(sheet).to_integer());
-        Eval::Number((val * scale).round() / scale)
+        Eval::Float((val * scale).round() / scale)
     }
 
     fn vlookup(sheet: &Sheet, args: &Vec<Formula>) -> Eval {
@@ -165,9 +167,10 @@ impl Formula {
     ///  evaluate this formula recursively and return the result.
     pub fn eval(&self, sheet: &Sheet) -> Eval {
         match self {
-            Formula::Number(n) => Eval::Number(*n),
-            Formula::CellRef(cell) => Eval::Number(sheet.get_cell_data(cell)),
-            Formula::RangeRef(range) => Eval::Number(range.sum(sheet)),
+            Formula::Float(n) => Eval::Float(*n),
+            Formula::Integer(n) => Eval::Integer(*n),
+            Formula::CellRef(cell) => Eval::Float(sheet.get_cell_data(cell)),
+            Formula::RangeRef(range) => Eval::Float(range.sum(sheet)),
             Formula::Text(s) => Eval::Text(s.to_string()),
             Formula::Func(name, args) => match name.as_str() {
                 "SUM" => Self::sum(args, sheet),
@@ -181,6 +184,8 @@ impl Formula {
                 "ROUND" => Self::round(sheet, args),
                 "VLOOKUP" => Self::vlookup(sheet, args),
                 "TEXTJOIN" => Self::textjoin(sheet, args),
+                "TODAY" => Eval::Date(time::UtcDateTime::now().date()),
+                "NOW" => Eval::Time(time::UtcDateTime::now()),
                 _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
             },
             Formula::BinOp(op) => match op.op {
@@ -188,7 +193,7 @@ impl Formula {
                 Op::Sub => op.lhs.eval(sheet) - op.rhs.eval(sheet),
                 Op::Mul => op.lhs.eval(sheet) * op.rhs.eval(sheet),
                 Op::Div => op.lhs.eval(sheet) / op.rhs.eval(sheet),
-                Op::Pow => Eval::Number(
+                Op::Pow => Eval::Float(
                     op.lhs
                         .eval(sheet)
                         .to_f64()
@@ -211,7 +216,7 @@ impl Formula {
             },
             Formula::UnaryOp(op, expr) => match op {
                 Op::Neg => -expr.eval(sheet),
-                Op::Perc => Eval::Number(expr.eval(sheet).to_f64() / 100.0),
+                Op::Perc => Eval::Float(expr.eval(sheet).to_f64() / 100.0),
                 _ => unreachable!(),
             },
         }
