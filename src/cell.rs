@@ -50,7 +50,7 @@ impl Cell {
     /// let ptr = /* sheet ptr */;
     /// let sheet: Sheet = Sheet::new(ptr);
     /// assert_eq!(cell1.range_max(&cell2, &sheet), 0.0);
-    pub fn range_max(&self, other: &Self, sheet: &Sheet) -> f64 {
+    pub fn max(&self, other: &Self, sheet: &Sheet) -> f64 {
         let mut max = std::f64::NEG_INFINITY;
         let end_row = other.row.min(sheet.row_count - 1);
         let end_col = other.col.min(sheet.col_count - 1);
@@ -64,7 +64,7 @@ impl Cell {
     /// 返回范围的最小值
     ///
     /// Returns the minimum value of the range
-    pub fn range_min(&self, other: &Self, sheet: &Sheet) -> f64 {
+    pub fn min(&self, other: &Self, sheet: &Sheet) -> f64 {
         let mut min = std::f64::INFINITY;
         let end_row = other.row.min(sheet.row_count - 1);
         let end_col = other.col.min(sheet.col_count - 1);
@@ -78,7 +78,7 @@ impl Cell {
     /// 如果范围中的任何单元格包含非零值，则返回 `true`。
     ///
     /// Returns `true` if any cell in the range contains a non-zero value.
-    pub fn range_any(&self, other: &Self, sheet: &Sheet) -> bool {
+    pub fn any(&self, other: &Self, sheet: &Sheet) -> bool {
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
                 if sheet.model_get_data(row, col) != 0.0 {
@@ -91,7 +91,7 @@ impl Cell {
     /// 如果范围中的所有单元格都包含非零值，则返回 `true`。
     ///
     /// Returns `true` if all cells in the range contain a non-zero value.
-    pub fn range_all(&self, other: &Self, sheet: &Sheet) -> bool {
+    pub fn all(&self, other: &Self, sheet: &Sheet) -> bool {
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
                 if sheet.model_get_data(row, col) == 0.0 {
@@ -104,7 +104,7 @@ impl Cell {
     /// 返回范围的和
     ///
     /// Returns the sum of the range
-    pub fn range_sum(&self, other: &Self, sheet: &Sheet) -> f64 {
+    pub fn sum(&self, other: &Self, sheet: &Sheet) -> f64 {
         let mut sum = 0.0;
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
@@ -113,12 +113,51 @@ impl Cell {
         }
         sum
     }
+    pub fn join(&self, other: &Self, sheet: &Sheet, delimiter: &str, ignore_empty: bool) -> String {
+        let mut result = String::new();
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
+                let get_str = sheet.model_get_string(row, col);
+                if ignore_empty && get_str.is_empty() {
+                    continue;
+                }
+                result.push_str(&sheet.model_get_string(row, col));
+                result.push_str(delimiter);
+            }
+        }
+        result
+    }
+}
+macro_rules! generate_range_method {
+    ($method:ident -> $ret:ty, $($param:ident: $ty:ty),*) => {
+        pub fn $method(&self, sheet: &Sheet, $($param: $ty),*) -> $ret {
+            match self {
+                Self::RowRange(start, end) => {
+                    let beg_cell = Cell::new(*start, 0);
+                    let end_cell = Cell::new(*end, sheet.col_count - 1);
+                    beg_cell.$method(&end_cell, sheet, $($param),*)
+                }
+                Self::ColRange(start, end) => {
+                    let beg_cell = Cell::new(0, *start);
+                    let end_cell = Cell::new(sheet.row_count - 1, *end);
+                    beg_cell.$method(&end_cell, sheet, $($param),*)
+                }
+                Self::Range(start, end) => {
+                    start.$method(end, sheet, $($param),*)
+                }
+            }
+        }
+    };
 }
 
+/// 单元格范围
 #[derive(Debug, PartialEq)]
 pub enum CellRange {
+    /// 行范围 eg. `1:2`
     RowRange(usize, usize),
+    /// 列范围 eg. `A:B`
     ColRange(usize, usize),
+    /// 单元格范围 eg. `A1:B2`
     Range(Cell, Cell),
 }
 
@@ -155,81 +194,12 @@ impl CellRange {
             end_row.parse::<usize>().unwrap() - 1,
         )
     }
-    pub fn max(&self, sheet: &Sheet) -> f64 {
-        match self {
-            Self::RowRange(start, end) => {
-                let beg_cell = Cell::new(*start, 0);
-                let end_cell = Cell::new(*end, sheet.col_count - 1);
-                beg_cell.range_max(&end_cell, sheet)
-            }
-            Self::ColRange(start, end) => {
-                let beg_cell = Cell::new(0, *start);
-                let end_cell = Cell::new(sheet.row_count - 1, *end);
-                beg_cell.range_max(&end_cell, sheet)
-            }
-            Self::Range(start, end) => start.range_max(end, sheet),
-        }
-    }
-    pub fn min(&self, sheet: &Sheet) -> f64 {
-        match self {
-            Self::RowRange(start, end) => {
-                let beg_cell = Cell::new(*start, 0);
-                let end_cell = Cell::new(*end, sheet.col_count - 1);
-                beg_cell.range_min(&end_cell, sheet)
-            }
-            Self::ColRange(start, end) => {
-                let beg_cell = Cell::new(0, *start);
-                let end_cell = Cell::new(sheet.row_count - 1, *end);
-                beg_cell.range_min(&end_cell, sheet)
-            }
-            Self::Range(start, end) => start.range_min(end, sheet),
-        }
-    }
-    pub fn any(&self, sheet: &Sheet) -> bool {
-        match self {
-            Self::RowRange(start, end) => {
-                let beg_cell = Cell::new(*start, 0);
-                let end_cell = Cell::new(*end, sheet.col_count - 1);
-                beg_cell.range_any(&end_cell, sheet)
-            }
-            Self::ColRange(start, end) => {
-                let beg_cell = Cell::new(0, *start);
-                let end_cell = Cell::new(sheet.row_count - 1, *end);
-                beg_cell.range_any(&end_cell, sheet)
-            }
-            Self::Range(start, end) => start.range_any(end, sheet),
-        }
-    }
-    pub fn all(&self, sheet: &Sheet) -> bool {
-        match self {
-            Self::RowRange(start, end) => {
-                let beg_cell = Cell::new(*start, 0);
-                let end_cell = Cell::new(*end, sheet.col_count - 1);
-                beg_cell.range_all(&end_cell, sheet)
-            }
-            Self::ColRange(start, end) => {
-                let beg_cell = Cell::new(0, *start);
-                let end_cell = Cell::new(sheet.row_count - 1, *end);
-                beg_cell.range_all(&end_cell, sheet)
-            }
-            Self::Range(start, end) => start.range_all(end, sheet),
-        }
-    }
-    pub fn sum(&self, sheet: &Sheet) -> f64 {
-        match self {
-            Self::RowRange(start, end) => {
-                let beg_cell = Cell::new(*start, 0);
-                let end_cell = Cell::new(*end, sheet.col_count - 1);
-                beg_cell.range_sum(&end_cell, sheet)
-            }
-            Self::ColRange(start, end) => {
-                let beg_cell = Cell::new(0, *start);
-                let end_cell = Cell::new(sheet.row_count - 1, *end);
-                beg_cell.range_sum(&end_cell, sheet)
-            }
-            Self::Range(start, end) => start.range_sum(end, sheet),
-        }
-    }
+    generate_range_method!(max -> f64, );
+    generate_range_method!(min -> f64, );
+    generate_range_method!(any -> bool, );
+    generate_range_method!(all -> bool, );
+    generate_range_method!(sum -> f64, );
+    generate_range_method!(join -> String, delimiter: &str, ignore_empty: bool);
     pub fn count(&self, sheet: &Sheet) -> usize {
         match self {
             Self::RowRange(start, end) => (end - start + 1) * sheet.col_count,

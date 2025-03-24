@@ -56,9 +56,11 @@ PrimaryExpr: Box<Formula> = {
     <CellRef> => Box::new(ast::Formula::CellRef(<>)),
     <Range> => Box::new(ast::Formula::RangeRef(<>)),
     <Num> => Box::new(ast::Formula::Number(<>)),
+    <StrLiteral> => Box::new(ast::Formula::Text(<>.trim_matches('"').to_string())),
     "(" <LogicalOrExpr> ")" => <>,
 };
 
+StrLiteral: &'input str = r#""[^"]*""#;
 
 FnCall: (&'input str, Vec<ast::Formula>) = {
     <i:Ident> "(" <a:Args> ")" => (i, a),

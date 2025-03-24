@@ -3,7 +3,7 @@ pub use crate::{
     operation::{BinaryOp, Op},
 };
 use crate::{evaluate::Eval, ffi::Sheet};
-// 表示公式的抽象语法树
+/// 表示公式的抽象语法树
 #[derive(Debug, PartialEq)]
 pub enum Formula {
     /// 数字
@@ -18,6 +18,8 @@ pub enum Formula {
     BinOp(BinaryOp),
     /// 一元操作符
     UnaryOp(Op, Box<Formula>),
+    /// 文本
+    Text(String),
 }
 
 impl Formula {
@@ -137,7 +139,25 @@ impl Formula {
         } else {
             false
         };
-        Eval::Text(sheet.vlookup(key, range.start(), range.end(sheet), index as usize, exact))
+        Eval::Text(sheet.vlookup(key, range.start(), range.end(sheet), index, exact))
+    }
+    fn textjoin(sheet: &Sheet, args: &Vec<Formula>) -> Eval {
+        if args.len() < 3 {
+            return Eval::ErrMsg("TEXTJOIN function takes at least 3 arguments".to_string());
+        }
+        let delimiter = args[0].eval(sheet).to_string();
+        let ignore_empty = args[1].eval(sheet).to_bool();
+        let mut evaluated = String::new();
+        for arg in args.iter().skip(2) {
+            if let Formula::RangeRef(range) = arg {
+                evaluated.push_str(&range.join(sheet, delimiter.as_str(), ignore_empty));
+            } else {
+                evaluated.push_str(&arg.eval(sheet).to_string());
+                evaluated.push_str(delimiter.as_str());
+            }
+        }
+        evaluated.pop();
+        Eval::Text(evaluated)
     }
 
     ///  递归评估此公式并返回结果。
@@ -148,6 +168,7 @@ impl Formula {
             Formula::Number(n) => Eval::Number(*n),
             Formula::CellRef(cell) => Eval::Number(sheet.get_cell_data(cell)),
             Formula::RangeRef(range) => Eval::Number(range.sum(sheet)),
+            Formula::Text(s) => Eval::Text(s.to_string()),
             Formula::Func(name, args) => match name.as_str() {
                 "SUM" => Self::sum(args, sheet),
                 "COUNT" => Self::count(args, sheet),
@@ -159,6 +180,7 @@ impl Formula {
                 "IF" => Self::compute_if_statement(sheet, args),
                 "ROUND" => Self::round(sheet, args),
                 "VLOOKUP" => Self::vlookup(sheet, args),
+                "TEXTJOIN" => Self::textjoin(sheet, args),
                 _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
             },
             Formula::BinOp(op) => match op.op {

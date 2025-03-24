@@ -25,24 +25,29 @@ impl Sheet {
         unsafe { crate::model_get_data(self.ptr, row as i32, col as i32) }
     }
     pub fn model_get_string(&self, row: usize, col: usize) -> String {
-        let c_str = unsafe { crate::model_get_string(self.ptr, row as i32, col as i32) };
-        let c_str = unsafe { std::ffi::CStr::from_ptr(c_str) };
-        c_str.to_string_lossy().into_owned()
+        let c_str_ptr = unsafe { crate::model_get_string(self.ptr, row as i32, col as i32) };
+        let c_str = unsafe { std::ffi::CStr::from_ptr(c_str_ptr) };
+        let string = c_str.to_string_lossy().into_owned();
+        unsafe { crate::free_char_ptr(c_str_ptr) };
+        string
     }
-    pub fn vlookup(&self, key: String, start: Cell, end: Cell, index: usize, exact: bool) -> String {
+    pub fn vlookup(&self, key: String, start: Cell, end: Cell, index: i32, exact: bool) -> String {
         let c_str = unsafe {
             crate::vlookup(
                 self.ptr,
                 CString::new(key).unwrap().into_raw(),
-                index as i32,
+                index,
                 start.row as i32,
                 start.col as i32,
                 end.row as i32,
                 end.col as i32,
-                exact
+                exact,
             )
         };
-        let string = unsafe { std::ffi::CStr::from_ptr(c_str) }.to_str().unwrap().to_string();
+        let string = unsafe { std::ffi::CStr::from_ptr(c_str) }
+            .to_str()
+            .unwrap()
+            .to_string();
         unsafe { crate::free_char_ptr(c_str) };
         string
     }
