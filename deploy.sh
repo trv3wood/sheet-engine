@@ -7,10 +7,10 @@ cargo build || exit 1
 mkdir -p lib
 
 # 复制调试版动态库和静态库
-find target/debug -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -exec cp -f {} lib \;
+find target/debug -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -a ! -name "librust*" -exec cp -f {} lib \;
 
 # 复制发布版动态库和静态库
-find target/release -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -exec cp -f {} lib \;
+find target/release -type f \( -name "*.dll" -o -name "*.so" -o -name "*.dylib" -o -name "*.a" \) -a ! -name "librust*" -exec cp -f {} lib \;
 
 echo "代码行数统计："
 find . -type d -name "target" -prune -o -type f \( -name "*.cpp" -o -name "*.h" -o -name "*.rs" -o -name "*.lalrpop" \) -exec cat {} + | wc -l
