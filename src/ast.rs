@@ -1,3 +1,5 @@
+use time::{OffsetDateTime, UtcDateTime};
+
 pub use crate::{
     cell::{Cell, CellRange},
     operation::{BinaryOp, Op},
@@ -184,8 +186,8 @@ impl Formula {
                 "ROUND" => Self::round(sheet, args),
                 "VLOOKUP" => Self::vlookup(sheet, args),
                 "TEXTJOIN" => Self::textjoin(sheet, args),
-                "TODAY" => Eval::Date(time::UtcDateTime::now().date()),
-                "NOW" => Eval::Time(time::UtcDateTime::now()),
+                "TODAY" => Eval::Date(UtcDateTime::now().date()),
+                "NOW" => Eval::Time(OffsetDateTime::now_local().unwrap_or(OffsetDateTime::now_utc())),
                 _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
             },
             Formula::BinOp(op) => match op.op {

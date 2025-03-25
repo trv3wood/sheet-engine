@@ -1,6 +1,6 @@
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
-use time::{Date, Duration, UtcDateTime};
+use time::{Date, Duration, OffsetDateTime};
 
 /// 评估的结果
 ///
@@ -13,7 +13,7 @@ pub enum Eval {
     Integer(i32),
     Text(String),
     Date(Date),
-    Time(UtcDateTime),
+    Time(OffsetDateTime),
 }
 impl Eval {
     pub fn to_f64(&self) -> f64 {
@@ -40,7 +40,10 @@ impl Eval {
             Eval::Float(n) => n.to_string(),
             Eval::Text(s) => s.to_string(),
             Eval::Date(d) => d.to_string(),
-            Eval::Time(t) => t.to_string(),
+            Eval::Time(t) => {
+                let format = time::format_description::parse("[year]-[month]-[day] [hour]:[minute]:[second]").unwrap();
+                t.format(&format).unwrap()
+            }
         }
     }
     pub fn to_integer(&self) -> i32 {
