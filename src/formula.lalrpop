@@ -52,12 +52,13 @@ UnaryExpr: Box<Formula> = {
 };
 
 PrimaryExpr: Box<Formula> = {
-    <f:FnCall> => Box::new(ast::Formula::Func(f.0.to_string(), f.1)),
+    <Boolean> => Box::new(ast::Formula::Bool(<>)),
+    <Int> => Box::new(ast::Formula::Integer(<>)),
+    <Float> => Box::new(ast::Formula::Float(<>)),
+    <StrLiteral> => Box::new(ast::Formula::Text(<>.trim_matches('"').to_string())),
     <CellRef> => Box::new(ast::Formula::CellRef(<>)),
     <Range> => Box::new(ast::Formula::RangeRef(<>)),
-    <Float> => Box::new(ast::Formula::Float(<>)),
-    <Int> => Box::new(ast::Formula::Integer(<>)),
-    <StrLiteral> => Box::new(ast::Formula::Text(<>.trim_matches('"').to_string())),
+    <f:FnCall> => Box::new(ast::Formula::Func(f.0.to_string(), f.1)),
     "(" <LogicalOrExpr> ")" => <>,
 };
 
@@ -101,4 +102,9 @@ Float: f64 = {
 Int: i32 = {
     r"\d+" 
         => i32::from_str(<>).unwrap()
+};
+
+Boolean: bool = {
+    "true" => true,
+    "false" => false,
 };

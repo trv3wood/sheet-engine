@@ -8,6 +8,7 @@ use crate::{evaluate::Eval, ffi::Sheet};
 /// 表示公式的抽象语法树
 #[derive(Debug, PartialEq)]
 pub enum Formula {
+    Bool(bool),
     /// 浮点数
     Float(f64),
     /// 整数
@@ -111,7 +112,11 @@ impl Formula {
         if args.len() != 3 {
             return Eval::ErrMsg("IF function takes exactly 3 arguments".to_string());
         }
-        if args[0].eval(sheet).to_bool() {
+        let cond = match args[0].eval(sheet).try_into() {
+            Ok(b) => b,
+            Err(e) => return e,
+        };
+        if cond {
             args[1].eval(sheet)
         } else {
             args[2].eval(sheet)
@@ -139,7 +144,10 @@ impl Formula {
         };
         let index = args[2].eval(sheet).to_integer();
         let exact = if args.len() == 4 {
-            args[3].eval(sheet).to_bool()
+            match args[3].eval(sheet).try_into() {
+                Ok(b) => b,
+                Err(e) => return e,
+            }
         } else {
             false
         };
@@ -149,8 +157,14 @@ impl Formula {
         if args.len() < 3 {
             return Eval::ErrMsg("TEXTJOIN function takes at least 3 arguments".to_string());
         }
-        let delimiter = args[0].eval(sheet).to_string();
-        let ignore_empty = args[1].eval(sheet).to_bool();
+        let delimiter: String = match args[0].eval(sheet).try_into() {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let ignore_empty = match args[1].eval(sheet).try_into() {
+            Ok(b) => b,
+            Err(e) => return e,
+        };
         let mut evaluated = String::new();
         for arg in args.iter().skip(2) {
             if let Formula::RangeRef(range) = arg {
@@ -169,6 +183,7 @@ impl Formula {
     ///  evaluate this formula recursively and return the result.
     pub fn eval(&self, sheet: &Sheet) -> Eval {
         match self {
+            Formula::Bool(b) => Eval::Boolean(*b),
             Formula::Float(n) => Eval::Float(*n),
             Formula::Integer(n) => Eval::Integer(*n),
             Formula::CellRef(cell) => Eval::Float(sheet.get_cell_data(cell)),
@@ -187,7 +202,9 @@ impl Formula {
                 "VLOOKUP" => Self::vlookup(sheet, args),
                 "TEXTJOIN" => Self::textjoin(sheet, args),
                 "TODAY" => Eval::Date(UtcDateTime::now().date()),
-                "NOW" => Eval::Time(OffsetDateTime::now_local().unwrap_or(OffsetDateTime::now_utc())),
+                "NOW" => {
+                    Eval::Time(OffsetDateTime::now_local().unwrap_or(OffsetDateTime::now_utc()))
+                }
                 _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
             },
             Formula::BinOp(op) => match op.op {

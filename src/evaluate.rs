@@ -15,6 +15,50 @@ pub enum Eval {
     Date(Date),
     Time(OffsetDateTime),
 }
+impl TryInto<String> for Eval {
+    type Error = Eval;
+    fn try_into(self) -> Result<String, Self::Error> {
+        match self {
+            Eval::ErrMsg(s) => Ok(s),
+            Eval::Text(s) => Ok(s),
+            _ => Err(Eval::ErrMsg(format!(
+                "Cannot convert {:?} to string, try adding quotes",
+                self
+            ))),
+        }
+    }
+}
+impl TryInto<bool> for Eval {
+    type Error = Eval;
+    fn try_into(self) -> Result<bool, Self::Error> {
+        match self {
+            Eval::Boolean(b) => Ok(b),
+            _ => Err(Eval::ErrMsg(format!(
+                "Cannot convert {:?} to boolean",
+                self
+            ))),
+        }
+    }
+}
+impl ToString for Eval {
+    fn to_string(&self) -> String {
+        match self {
+            Eval::ErrMsg(s) => s.to_string(),
+            Eval::Boolean(b) => b.to_string(),
+            Eval::Integer(n) => n.to_string(),
+            Eval::Float(n) => n.to_string(),
+            Eval::Text(s) => s.to_string(),
+            Eval::Date(d) => d.to_string(),
+            Eval::Time(t) => {
+                let format = time::format_description::parse(
+                    "[year]-[month]-[day] [hour]:[minute]:[second]",
+                )
+                .unwrap();
+                t.format(&format).unwrap()
+            }
+        }
+    }
+}
 impl Eval {
     pub fn to_f64(&self) -> f64 {
         match self {
@@ -30,20 +74,6 @@ impl Eval {
             Eval::Float(n) => *n != 0.0,
             Eval::Integer(n) => *n != 0,
             _ => false,
-        }
-    }
-    pub fn to_string(&self) -> String {
-        match self {
-            Eval::ErrMsg(s) => s.to_string(),
-            Eval::Boolean(b) => b.to_string(),
-            Eval::Integer(n) => n.to_string(),
-            Eval::Float(n) => n.to_string(),
-            Eval::Text(s) => s.to_string(),
-            Eval::Date(d) => d.to_string(),
-            Eval::Time(t) => {
-                let format = time::format_description::parse("[year]-[month]-[day] [hour]:[minute]:[second]").unwrap();
-                t.format(&format).unwrap()
-            }
         }
     }
     pub fn to_integer(&self) -> i32 {

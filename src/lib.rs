@@ -56,7 +56,11 @@ pub extern "C" fn rust_parse_data_entry_point(
             // 执行评估（假设 eval 返回 Result 类型）
             let sheet = Sheet::new(model_ptr);
             let eval_result = ast.eval(&sheet);
-            Ok(CString::new(eval_result.to_string()).unwrap())
+            // Ok(CString::new(eval_result.to_string()).unwrap())
+            match eval_result {
+                evaluate::Eval::ErrMsg(s) => Err(CString::new(s).unwrap()),
+                _ => Ok(CString::new(eval_result.to_string()).unwrap()),
+            }
         };
         // 处理业务逻辑结果
         match parse_result() {
