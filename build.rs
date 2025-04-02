@@ -1,7 +1,7 @@
 // build.rs
 extern crate cmake;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, process::Command};
 
 use cmake::Config;
 
@@ -14,7 +14,10 @@ fn main() {
             PathBuf::from(vcpkg_root).join("scripts/buildsystems/vcpkg.cmake");
         dst.define("CMAKE_TOOLCHAIN_FILE", vcpkg_toolchain_file);
     }
-    dst.generator("Ninja").build_target("modelwrapper").build();
+    if Command::new("ninja").arg("--version").status().is_ok() {
+        dst.generator("Ninja");
+    };
+    dst.build_target("modelwrapper").build();
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let lib_dir = out_dir.join("build");
