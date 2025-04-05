@@ -1,4 +1,4 @@
-#include "../../datamodel.h"
+#include "datamodel.h"
 #include "modelwrapper.h"
 
 extern "C" {

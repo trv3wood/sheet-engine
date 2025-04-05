@@ -13,4 +13,5 @@ find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Concurrent)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Concurrent)
 
 add_library(modelwrapper SHARED modelwrapper.h modelwrapper.cpp)
+target_include_directories(modelwrapper PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../src)
 target_link_libraries(modelwrapper PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
