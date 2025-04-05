@@ -1,3 +1,7 @@
+param (
+    [switch]$BuildRelease = $false
+)
+
 # 启用严格错误处理（可选）
 $ErrorActionPreference = 'Stop'
 
@@ -7,10 +11,12 @@ if ($LASTEXITCODE -ne 0) {
     throw "Debug build failed with exit code $LASTEXITCODE"
 }
 
-# 构建发布版
-cargo build --release
-if ($LASTEXITCODE -ne 0) {
-    throw "Release build failed with exit code $LASTEXITCODE"
+# 如果需要构建发布版
+if ($BuildRelease) {
+    cargo build --release
+    if ($LASTEXITCODE -ne 0) {
+        throw "Release build failed with exit code $LASTEXITCODE"
+    }
 }
 
 # 创建目录（递归创建，若存在则忽略）
@@ -21,7 +27,9 @@ Get-ChildItem -Path "target/debug" -Recurse -File -Include "*.dll", "*.dll.lib",
     Where-Object { $_.Name -notlike "*rust*" } |
     ForEach-Object { Copy-Item -Path $_.FullName -Destination "lib/debug" -Force }
 
-# 复制发布版动态库和静态库
-Get-ChildItem -Path "target/release" -Recurse -File -Include "*.dll", "*.dll.lib", "*.so", "*.dylib" |
-    Where-Object { $_.Name -notlike "*rust*" } |
-    ForEach-Object { Copy-Item -Path $_.FullName -Destination "lib/release" -Force }
+# 如果需要复制发布版动态库和静态库
+if ($BuildRelease) {
+    Get-ChildItem -Path "target/release" -Recurse -File -Include "*.dll", "*.dll.lib", "*.so", "*.dylib" |
+        Where-Object { $_.Name -notlike "*rust*" } |
+        ForEach-Object { Copy-Item -Path $_.FullName -Destination "lib/release" -Force }
+}

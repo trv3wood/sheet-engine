@@ -218,12 +218,12 @@ impl Formula {
                         .to_f64()
                         .powf(op.rhs.eval(sheet).to_f64()),
                 ),
-                Op::Eq => Eval::Boolean(op.lhs.eval(sheet).to_f64() == op.rhs.eval(sheet).to_f64()),
-                Op::Ne => Eval::Boolean(op.lhs.eval(sheet).to_f64() != op.rhs.eval(sheet).to_f64()),
-                Op::Gt => Eval::Boolean(op.lhs.eval(sheet).to_f64() > op.rhs.eval(sheet).to_f64()),
-                Op::Ge => Eval::Boolean(op.lhs.eval(sheet).to_f64() >= op.rhs.eval(sheet).to_f64()),
-                Op::Lt => Eval::Boolean(op.lhs.eval(sheet).to_f64() < op.rhs.eval(sheet).to_f64()),
-                Op::Le => Eval::Boolean(op.lhs.eval(sheet).to_f64() <= op.rhs.eval(sheet).to_f64()),
+                Op::Eq => Eval::Boolean(op.lhs.eval(sheet) == op.rhs.eval(sheet)),
+                Op::Ne => Eval::Boolean(op.lhs.eval(sheet) != op.rhs.eval(sheet)),
+                Op::Gt => Eval::Boolean(op.lhs.eval(sheet) > op.rhs.eval(sheet)),
+                Op::Ge => Eval::Boolean(op.lhs.eval(sheet) >= op.rhs.eval(sheet)),
+                Op::Lt => Eval::Boolean(op.lhs.eval(sheet) < op.rhs.eval(sheet)),
+                Op::Le => Eval::Boolean(op.lhs.eval(sheet) <= op.rhs.eval(sheet)),
                 Op::And => {
                     Eval::Boolean(op.lhs.eval(sheet).to_bool() && op.rhs.eval(sheet).to_bool())
                 }

@@ -2,10 +2,23 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use time::{Date, Duration, OffsetDateTime};
 
+macro_rules! generate_binop_method {
+    ($self:expr, $rhs:expr, $op:tt, $($extra:tt)*) => {
+        match ($self, $rhs) {
+            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
+            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
+            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+            (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l $op r),
+            $($extra)*
+            _ => Eval::Float($self.to_f64() $op $rhs.to_f64()),
+        }
+    };
+}
+
 /// 评估的结果
 ///
 /// Evaluation result
-#[derive(Debug)]
+#[derive(Debug, PartialEq, PartialOrd)]
 pub enum Eval {
     Boolean(bool),
     Float(f64),
@@ -89,10 +102,7 @@ impl Add for Eval {
     type Output = Eval;
 
     fn add(self, rhs: Eval) -> Eval {
-        match (&self, &rhs) {
-            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
-            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
-            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+        generate_binop_method!(&self, &rhs, +,
             (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 + Duration::days(*d2 as i64)),
             (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 + Duration::days(*d1 as i64)),
             (Eval::Time(t1), Eval::Integer(t2)) => {
@@ -101,9 +111,7 @@ impl Add for Eval {
             (Eval::Time(t1), Eval::Float(t2)) => {
                 Eval::Time(*t1 + Duration::seconds((t2 * 86_400.0) as i64))
             }
-            (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l + r),
-            _ => Eval::Float(&self.to_f64() + rhs.to_f64()),
-        }
+        )
     }
 }
 
@@ -111,10 +119,7 @@ impl Sub for Eval {
     type Output = Eval;
 
     fn sub(self, rhs: Eval) -> Eval {
-        match (&self, &rhs) {
-            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
-            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
-            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
+        generate_binop_method!(&self, &rhs, -,
             (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 - Duration::days(*d2 as i64)),
             (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 - Duration::days(*d1 as i64)),
             (Eval::Time(t1), Eval::Integer(t2)) => {
@@ -123,9 +128,7 @@ impl Sub for Eval {
             (Eval::Time(t1), Eval::Float(t2)) => {
                 Eval::Time(*t1 - Duration::seconds((t2 * 86_400.0) as i64))
             }
-            (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l - r),
-            _ => Eval::Float(&self.to_f64() - rhs.to_f64()),
-        }
+        )
     }
 }
 
@@ -133,12 +136,7 @@ impl Mul for Eval {
     type Output = Eval;
 
     fn mul(self, rhs: Eval) -> Eval {
-        match (&self, &rhs) {
-            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
-            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
-            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
-            _ => Eval::Float(&self.to_f64() * rhs.to_f64()),
-        }
+        generate_binop_method!(&self, &rhs, *,)
     }
 }
 
@@ -146,12 +144,7 @@ impl Div for Eval {
     type Output = Eval;
 
     fn div(self, rhs: Eval) -> Eval {
-        match (&self, &rhs) {
-            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
-            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
-            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
-            _ => Eval::Float(&self.to_f64() / rhs.to_f64()),
-        }
+        generate_binop_method!(&self, &rhs, /,)
     }
 }
 

@@ -51,4 +51,12 @@ impl Sheet {
         unsafe { crate::free_char_ptr(c_str) };
         string
     }
+    #[cfg(test)]
+    pub unsafe fn test_instance() -> Self {
+        Self {
+            ptr: std::ptr::null(),
+            row_count: 0,
+            col_count: 0,
+        }
+    }
 }

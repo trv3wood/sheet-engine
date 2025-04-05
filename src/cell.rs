@@ -165,7 +165,7 @@ impl CellRange {
     pub fn start(&self) -> Cell {
         match self {
             Self::RowRange(start, _) => Cell::new(*start, 0),
-            Self::ColRange(_, start) => Cell::new(0, *start),
+            Self::ColRange(start, _) => Cell::new(0, *start),
             Self::Range(start, _) => *start,
         }
     }
@@ -211,7 +211,7 @@ impl CellRange {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast::Formula, formula};
+    use crate::{ast::Formula, evaluate::Eval, formula};
 
     use super::*;
     #[test]
@@ -240,22 +240,24 @@ mod tests {
     #[test]
     fn parse_expr() {
         let parser = formula::ExprParser::new();
-        _parse_expr("1", 1.0, &parser);
-        _parse_expr("1.0", 1.0, &parser);
-        _parse_expr("(11 + 22) * 3", 99.0, &parser);
-        _parse_expr("114.514 + 1919", 114.514 + 1919.0, &parser);
+        _parse_expr("1", Eval::Integer(1), &parser);
+        _parse_expr("1.0", Eval::Float(1.0), &parser);
+        _parse_expr("(11 + 22) * 3", Eval::Integer(99), &parser);
+        _parse_expr("114.514 + 1919", Eval::Float(114.514 + 1919.0), &parser);
         _parse_expr(
-            "(114.514 + 1919^3) / (2e-3 * 3 + 114.514 + 1919 || 3)",
-            (114.514 + 1919.0_f64.powi(3)) / (2e-3 * 3.0 + 114.514 + 1919.0 + 3.0),
+            "(114.514 + 1919^3) / (2e-3 * 3 + 114.514 + 1919 + 3)",
+            Eval::Float((114.514 + 1919.0_f64.powi(3)) / (2e-3 * 3.0 + 114.514 + 1919.0 + 3.0)),
             &parser,
         );
     }
-    fn _parse_expr(s: &str, _expected: f64, parser: &formula::ExprParser) {
+    fn _parse_expr(s: &str, expected: Eval, parser: &formula::ExprParser) {
         let ast = parser.parse(s);
         if ast.is_err() {
             dbg!(&ast);
         }
         assert!(ast.is_ok());
+        let sheet = unsafe { Sheet::test_instance() };
+        assert_eq!(ast.unwrap().eval(&sheet), expected);
     }
 
     #[test]
@@ -283,6 +285,11 @@ mod tests {
         assert!(parser
             .parse("SUM(A1:AA100, (114.514+19.19810) * 212, 2 + 3)")
             .is_ok());
+        let complex_expr = r#"TEXTJOIN(" ", true, "complex_expr", ROUND(SUM(A1:B2), 2) + MAX(A1:B2) * MIN(A1:B2))"#;
+        assert_eq!(
+            format!("{:?}", parser.parse(complex_expr)),
+            r#"Ok(Func("TEXTJOIN", [Text(" "), Bool(true), Text("complex_expr"), BinOp(BinaryOp { op: Add, lhs: Func("ROUND", [Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Integer(2)]), rhs: BinOp(BinaryOp { op: Mul, lhs: Func("MAX", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), rhs: Func("MIN", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]) }) })]))"#
+        );
     }
 
     #[test]

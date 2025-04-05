@@ -53,10 +53,11 @@ pub extern "C" fn rust_parse_data_entry_point(
             let ast = PARSER
                 .parse(&input_str[1..])
                 .map_err(|e| CString::new(format!("Parse Error: {:?}", e)).unwrap())?;
+            #[cfg(debug_assertions)]
+            eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
             // 执行评估（假设 eval 返回 Result 类型）
             let sheet = Sheet::new(model_ptr);
             let eval_result = ast.eval(&sheet);
-            // Ok(CString::new(eval_result.to_string()).unwrap())
             match eval_result {
                 evaluate::Eval::ErrMsg(s) => Err(CString::new(s).unwrap()),
                 _ => Ok(CString::new(eval_result.to_string()).unwrap()),
@@ -70,6 +71,7 @@ pub extern "C" fn rust_parse_data_entry_point(
             }
             Err(error_str) => {
                 unsafe { *status = false };
+                #[cfg(debug_assertions)]
                 dbg!(&error_str);
                 Err(error_str)
             }
