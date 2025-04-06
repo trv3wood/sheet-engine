@@ -2,7 +2,7 @@ use time::{OffsetDateTime, UtcDateTime};
 
 pub use crate::{
     cell::{Cell, CellRange},
-    operation::{BinaryOp, Op},
+    operation::Op,
 };
 use crate::{evaluate::Eval, ffi::Sheet};
 /// 表示公式的抽象语法树
@@ -20,7 +20,7 @@ pub enum Formula {
     /// 函数调用
     Func(String, Vec<Formula>),
     /// 二元操作符
-    BinOp(BinaryOp),
+    BinOp(Op, Box<Formula>, Box<Formula>),
     /// 一元操作符
     UnaryOp(Op, Box<Formula>),
     /// 文本
@@ -39,7 +39,7 @@ impl Formula {
     ///
     /// Creates a new `Formula` representing a binary operation between two formulas.
     pub fn binary_op(op: Op, lhs: Box<Formula>, rhs: Box<Formula>) -> Self {
-        Formula::BinOp(BinaryOp::new(op, lhs, rhs))
+        Formula::BinOp(op, lhs, rhs)
     }
 
     fn count(args: &Vec<Formula>, sheet: &Sheet) -> Eval {
@@ -207,30 +207,21 @@ impl Formula {
                 }
                 _ => Eval::ErrMsg(format!("Unknown function: {}", name)),
             },
-            Formula::BinOp(op) => match op.op {
-                Op::Add => op.lhs.eval(sheet) + op.rhs.eval(sheet),
-                Op::Sub => op.lhs.eval(sheet) - op.rhs.eval(sheet),
-                Op::Mul => op.lhs.eval(sheet) * op.rhs.eval(sheet),
-                Op::Div => op.lhs.eval(sheet) / op.rhs.eval(sheet),
-                Op::Pow => Eval::Float(
-                    op.lhs
-                        .eval(sheet)
-                        .to_f64()
-                        .powf(op.rhs.eval(sheet).to_f64()),
-                ),
-                Op::Eq => Eval::Boolean(op.lhs.eval(sheet) == op.rhs.eval(sheet)),
-                Op::Ne => Eval::Boolean(op.lhs.eval(sheet) != op.rhs.eval(sheet)),
-                Op::Gt => Eval::Boolean(op.lhs.eval(sheet) > op.rhs.eval(sheet)),
-                Op::Ge => Eval::Boolean(op.lhs.eval(sheet) >= op.rhs.eval(sheet)),
-                Op::Lt => Eval::Boolean(op.lhs.eval(sheet) < op.rhs.eval(sheet)),
-                Op::Le => Eval::Boolean(op.lhs.eval(sheet) <= op.rhs.eval(sheet)),
-                Op::And => {
-                    Eval::Boolean(op.lhs.eval(sheet).to_bool() && op.rhs.eval(sheet).to_bool())
-                }
-                Op::Or => {
-                    Eval::Boolean(op.lhs.eval(sheet).to_bool() || op.rhs.eval(sheet).to_bool())
-                }
-                Op::Neg => -op.lhs.eval(sheet),
+            Formula::BinOp(op, lhs, rhs) => match op {
+                Op::Add => lhs.eval(sheet) + rhs.eval(sheet),
+                Op::Sub => lhs.eval(sheet) - rhs.eval(sheet),
+                Op::Mul => lhs.eval(sheet) * rhs.eval(sheet),
+                Op::Div => lhs.eval(sheet) / rhs.eval(sheet),
+                Op::Pow => Eval::Float(lhs.eval(sheet).to_f64().powf(rhs.eval(sheet).to_f64())),
+                Op::Eq => Eval::Boolean(lhs.eval(sheet) == rhs.eval(sheet)),
+                Op::Ne => Eval::Boolean(lhs.eval(sheet) != rhs.eval(sheet)),
+                Op::Gt => Eval::Boolean(lhs.eval(sheet) > rhs.eval(sheet)),
+                Op::Ge => Eval::Boolean(lhs.eval(sheet) >= rhs.eval(sheet)),
+                Op::Lt => Eval::Boolean(lhs.eval(sheet) < rhs.eval(sheet)),
+                Op::Le => Eval::Boolean(lhs.eval(sheet) <= rhs.eval(sheet)),
+                Op::And => Eval::Boolean(lhs.eval(sheet).to_bool() && rhs.eval(sheet).to_bool()),
+                Op::Or => Eval::Boolean(lhs.eval(sheet).to_bool() || rhs.eval(sheet).to_bool()),
+                Op::Neg => -lhs.eval(sheet),
                 _ => unreachable!(),
             },
             Formula::UnaryOp(op, expr) => match op {
