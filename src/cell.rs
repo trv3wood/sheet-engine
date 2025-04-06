@@ -113,6 +113,9 @@ impl Cell {
         }
         sum
     }
+    /// 返回范围的连接字符串
+    ///
+    /// Returns the concatenated string of the range
     pub fn join(&self, other: &Self, sheet: &Sheet, delimiter: &str, ignore_empty: bool) -> String {
         let mut result = String::new();
         for row in self.row..=other.row.min(sheet.row_count - 1) {
@@ -211,7 +214,7 @@ impl CellRange {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast::Formula, evaluate::Eval, formula};
+    use crate::{ast::Formula, evaluate::Eval, formula, PARSER};
 
     use super::*;
     #[test]
@@ -224,11 +227,10 @@ mod tests {
 
     #[test]
     fn parse_cellref() {
-        let parser = formula::ExprParser::new();
-        _parse_cellref("A1", 0, 0, &parser);
-        _parse_cellref("B2", 1, 1, &parser);
-        _parse_cellref("AA1", 26, 0, &parser);
-        _parse_cellref("AA100", 26, 99, &parser);
+        _parse_cellref("A1", 0, 0, &PARSER);
+        _parse_cellref("B2", 1, 1, &PARSER);
+        _parse_cellref("AA1", 26, 0, &PARSER);
+        _parse_cellref("AA100", 26, 99, &PARSER);
     }
     fn _parse_cellref(s: &str, col: usize, row: usize, parser: &formula::ExprParser) {
         assert_eq!(
@@ -239,15 +241,14 @@ mod tests {
 
     #[test]
     fn parse_expr() {
-        let parser = formula::ExprParser::new();
-        _parse_expr("1", Eval::Integer(1), &parser);
-        _parse_expr("1.0", Eval::Float(1.0), &parser);
-        _parse_expr("(11 + 22) * 3", Eval::Integer(99), &parser);
-        _parse_expr("114.514 + 1919", Eval::Float(114.514 + 1919.0), &parser);
+        _parse_expr("1", Eval::Integer(1), &PARSER);
+        _parse_expr("1.0", Eval::Float(1.0), &PARSER);
+        _parse_expr("(11 + 22) * 3", Eval::Integer(99), &PARSER);
+        _parse_expr("114.514 + 1919", Eval::Float(114.514 + 1919.0), &PARSER);
         _parse_expr(
             "(114.514 + 1919^3) / (2e-3 * 3 + 114.514 + 1919 + 3)",
             Eval::Float((114.514 + 1919.0_f64.powi(3)) / (2e-3 * 3.0 + 114.514 + 1919.0 + 3.0)),
-            &parser,
+            &PARSER,
         );
     }
     fn _parse_expr(s: &str, expected: Eval, parser: &formula::ExprParser) {
@@ -257,16 +258,15 @@ mod tests {
         }
         assert!(ast.is_ok());
         let sheet = unsafe { Sheet::test_instance() };
-        assert_eq!(ast.unwrap().eval(&sheet), expected);
+        assert_eq!(ast.unwrap().eval(&sheet).unwrap(), expected);
     }
 
     #[test]
     fn parse_range() {
-        let parser = formula::ExprParser::new();
-        _parse_range("A1:B2", (0, 0), (1, 1), &parser);
-        _parse_range("A1:AA100", (0, 0), (26, 99), &parser);
-        _parse_range("AA100:AA100", (26, 99), (26, 99), &parser);
-        _parse_range("B2:A4", (1, 1), (0, 3), &parser);
+        _parse_range("A1:B2", (0, 0), (1, 1), &PARSER);
+        _parse_range("A1:AA100", (0, 0), (26, 99), &PARSER);
+        _parse_range("AA100:AA100", (26, 99), (26, 99), &PARSER);
+        _parse_range("B2:A4", (1, 1), (0, 3), &PARSER);
     }
 
     fn _parse_range(
@@ -279,16 +279,15 @@ mod tests {
     }
     #[test]
     fn parse_function_call() {
-        let parser = formula::ExprParser::new();
-        assert!(parser.parse("SUM(A1:B2)").is_ok());
-        assert!(parser.parse("SUM(A1:AA100)").is_ok());
-        assert!(parser
+        assert!(PARSER.parse("SUM(A1:B2)").is_ok());
+        assert!(PARSER.parse("SUM(A1:AA100)").is_ok());
+        assert!(PARSER
             .parse("SUM(A1:AA100, (114.514+19.19810) * 212, 2 + 3)")
             .is_ok());
         let complex_expr = r#"TEXTJOIN(" ", true, "complex_expr", ROUND(SUM(A1:B2), 2) + MAX(A1:B2) * MIN(A1:B2))"#;
         assert_eq!(
-            format!("{:?}", parser.parse(complex_expr)),
-            r#"Ok(Func("TEXTJOIN", [Text(" "), Bool(true), Text("complex_expr"), BinOp(BinaryOp { op: Add, lhs: Func("ROUND", [Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Integer(2)]), rhs: BinOp(BinaryOp { op: Mul, lhs: Func("MAX", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), rhs: Func("MIN", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]) }) })]))"#
+            format!("{:?}", PARSER.parse(complex_expr)),
+            r#"Ok(Func("TEXTJOIN", [Text(" "), Bool(true), Text("complex_expr"), BinOp(Add, Func("ROUND", [Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Integer(2)]), BinOp(Mul, Func("MAX", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Func("MIN", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))])))]))"#
         );
     }
 

@@ -5,10 +5,9 @@ use time::{Date, Duration, OffsetDateTime};
 macro_rules! generate_binop_method {
     ($self:expr, $rhs:expr, $op:tt, $($extra:tt)*) => {
         match ($self, $rhs) {
-            (Eval::ErrMsg(s1), Eval::ErrMsg(s2)) => Eval::ErrMsg(format!("{}{}", s1, s2)),
-            (Eval::ErrMsg(s), _) => Eval::ErrMsg(s.to_string()),
-            (_, Eval::ErrMsg(s)) => Eval::ErrMsg(s.to_string()),
             (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l $op r),
+            (Eval::Integer(l), Eval::Float(r)) => Eval::Float(*l as f64 $op *r),
+            (Eval::Float(l), Eval::Integer(r)) => Eval::Float(*l $op *r as f64),
             $($extra)*
             _ => Eval::Float($self.to_f64() $op $rhs.to_f64()),
         }
@@ -22,41 +21,35 @@ macro_rules! generate_binop_method {
 pub enum Eval {
     Boolean(bool),
     Float(f64),
-    ErrMsg(String),
     Integer(i32),
     Text(String),
     Date(Date),
     Time(OffsetDateTime),
 }
 impl TryInto<String> for Eval {
-    type Error = Eval;
+    type Error = String;
     fn try_into(self) -> Result<String, Self::Error> {
         match self {
-            Eval::ErrMsg(s) => Ok(s),
             Eval::Text(s) => Ok(s),
-            _ => Err(Eval::ErrMsg(format!(
+            _ => Err(format!(
                 "Cannot convert {:?} to string, try adding quotes",
                 self
-            ))),
+            )),
         }
     }
 }
 impl TryInto<bool> for Eval {
-    type Error = Eval;
+    type Error = String;
     fn try_into(self) -> Result<bool, Self::Error> {
         match self {
             Eval::Boolean(b) => Ok(b),
-            _ => Err(Eval::ErrMsg(format!(
-                "Cannot convert {:?} to boolean",
-                self
-            ))),
+            _ => Err(format!("Cannot convert {:?} to boolean", self)),
         }
     }
 }
 impl ToString for Eval {
     fn to_string(&self) -> String {
         match self {
-            Eval::ErrMsg(s) => s.to_string(),
             Eval::Boolean(b) => b.to_string(),
             Eval::Integer(n) => n.to_string(),
             Eval::Float(n) => n.to_string(),

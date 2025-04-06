@@ -14,6 +14,7 @@ LogicalOrExpr: Box<Formula> = {
 LogicalAndExpr: Box<Formula> = {
     <CompareExpr>,
     <l:LogicalAndExpr> "&&" <r:CompareExpr> => Box::new(Formula::binary_op(Op::And, l, r)),
+    <l:LogicalAndExpr> "&" <r:CompareExpr> => Box::new(Formula::binary_op(Op::Join, l, r)),
 };
 
 // 完整的运算符优先级层次示例

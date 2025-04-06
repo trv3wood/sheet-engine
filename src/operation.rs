@@ -18,4 +18,5 @@ pub enum Op {
     Or,
     Neg,
     Perc,
+    Join,
 }
