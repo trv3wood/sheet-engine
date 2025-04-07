@@ -44,15 +44,21 @@ pub extern "C" fn rust_parse_data_entry_point(
     // 捕获 Rust panic 防止传播到 C++
     let result = panic::catch_unwind(|| {
         // 包装所有可能失败的操作
-        let parse_result = || -> Result<CString, CString> {
+        let parse_result = || -> Result<CString, (ErrorKind, CString)> {
             // 安全转换 C 字符串（带错误处理）
-            let input_str = unsafe { CStr::from_ptr(formula) }
-                .to_str()
-                .map_err(|e| CString::new(format!("UTF-8 Error: {}", e)).unwrap())?;
+            let input_str = unsafe { CStr::from_ptr(formula) }.to_str().map_err(|e| {
+                (
+                    ErrorKind::Utf8Error,
+                    CString::new(format!("UTF-8 Error: {}", e)).unwrap(),
+                )
+            })?;
             // 业务逻辑解析
-            let ast = PARSER
-                .parse(&input_str[1..])
-                .map_err(|e| CString::new(format!("Parse Error: {:?}", e)).unwrap())?;
+            let ast = PARSER.parse(&input_str[1..]).map_err(|e| {
+                (
+                    ErrorKind::ParseError,
+                    CString::new(format!("Parse Error: {:?}", e)).unwrap(),
+                )
+            })?;
             #[cfg(debug_assertions)]
             eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
             // 执行评估（假设 eval 返回 Result 类型）
@@ -60,7 +66,7 @@ pub extern "C" fn rust_parse_data_entry_point(
             let eval_result = ast.eval(&sheet);
             match eval_result {
                 Ok(eval) => Ok(CString::new(eval.to_string()).unwrap()),
-                Err(e) => Err(CString::new(e).unwrap()),
+                Err(e) => Err((ErrorKind::EvalError, CString::new(e).unwrap())),
             }
         };
         // 处理业务逻辑结果
@@ -90,11 +96,15 @@ pub extern "C" fn rust_parse_data_entry_point(
                 }
                 Err(error_str) => {
                     // 传递错误信息（带指针有效性检查）
+                    let (kind, error_str) = error_str;
                     if !error_message.is_null() {
                         unsafe { *error_message = error_str.into_raw() };
                     }
-                    // 返回安全默认值（需要 C++ 侧处理）
-                    CString::new("0").unwrap().into_raw()
+                    match kind {
+                        ErrorKind::ParseError => CString::new("#NAME?").unwrap().into_raw(),
+                        ErrorKind::EvalError => CString::new("#VALUE!").unwrap().into_raw(),
+                        ErrorKind::Utf8Error => CString::new("#UTF8_ERROR!").unwrap().into_raw() 
+                    }
                 }
             }
         }
@@ -105,7 +115,7 @@ pub extern "C" fn rust_parse_data_entry_point(
             if !error_message.is_null() {
                 unsafe { *error_message = panic_msg.into_raw() };
             }
-            CString::new("0").unwrap().into_raw()
+            CString::new("#ERROR!").unwrap().into_raw()
         }
     }
 }
@@ -116,4 +126,11 @@ pub extern "C" fn rust_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = unsafe { CString::from_raw(ptr) }; // 手动释放内存
     }
+}
+
+#[derive(Debug)]
+enum ErrorKind {
+    ParseError,
+    EvalError,
+    Utf8Error,
 }
