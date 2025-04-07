@@ -279,11 +279,33 @@ mod tests {
     }
     #[test]
     fn parse_function_call() {
-        assert!(PARSER.parse("SUM(A1:B2)").is_ok());
-        assert!(PARSER.parse("SUM(A1:AA100)").is_ok());
-        assert!(PARSER
-            .parse("SUM(A1:AA100, (114.514+19.19810) * 212, 2 + 3)")
-            .is_ok());
+        assert_eq!(
+            PARSER.parse("SUM(A1:B2)").unwrap(),
+            Formula::Func(
+                "SUM".to_string(),
+                vec![Formula::RangeRef(CellRange::Range(
+                    Cell::new(0, 0),
+                    Cell::new(1, 1)
+                ))]
+            )
+        );
+        assert_eq!(
+            PARSER.parse("SUM(A1:AA100)").unwrap(),
+            Formula::Func(
+                "SUM".to_string(),
+                vec![Formula::RangeRef(CellRange::Range(
+                    Cell::new(0, 0),
+                    Cell::new(99, 26)
+                ))]
+            )
+        );
+        assert_eq!(
+            format!(
+                "{:?}",
+                PARSER.parse("SUM(A1:AA100, (114.514+19.19810) * 212, 2 + 3)")
+            ),
+            r#"Ok(Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 99, col: 26 })), BinOp(Mul, BinOp(Add, Float(114.514), Float(19.1981)), Integer(212)), BinOp(Add, Integer(2), Integer(3))]))"#
+        );
         let complex_expr = r#"TEXTJOIN(" ", true, "complex_expr", ROUND(SUM(A1:B2), 2) + MAX(A1:B2) * MIN(A1:B2))"#;
         assert_eq!(
             format!("{:?}", PARSER.parse(complex_expr)),

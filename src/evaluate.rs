@@ -3,13 +3,16 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 use time::{Date, Duration, OffsetDateTime};
 
 macro_rules! generate_binop_method {
-    ($self:expr, $rhs:expr, $op:tt, $($extra:tt)*) => {
-        match ($self, $rhs) {
-            (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l $op r),
-            (Eval::Integer(l), Eval::Float(r)) => Eval::Float(*l as f64 $op *r),
-            (Eval::Float(l), Eval::Integer(r)) => Eval::Float(*l $op *r as f64),
-            $($extra)*
-            _ => Eval::Float($self.to_f64() $op $rhs.to_f64()),
+    ($method:ident, $op:tt, $($extra:tt)*) => {
+        type Output = Eval;
+        fn $method(self, rhs: Eval) -> Eval {
+            match (&self, &rhs) {
+                (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l $op r),
+                (Eval::Integer(l), Eval::Float(r)) => Eval::Float(*l as f64 $op *r),
+                (Eval::Float(l), Eval::Integer(r)) => Eval::Float(*l $op *r as f64),
+                $($extra)*
+                _ => Eval::Float(self.to_f64() $op rhs.to_f64()),
+            }
         }
     };
 }
@@ -92,53 +95,35 @@ impl Eval {
     }
 }
 impl Add for Eval {
-    type Output = Eval;
-
-    fn add(self, rhs: Eval) -> Eval {
-        generate_binop_method!(&self, &rhs, +,
-            (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 + Duration::days(*d2 as i64)),
-            (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 + Duration::days(*d1 as i64)),
-            (Eval::Time(t1), Eval::Integer(t2)) => {
-                Eval::Time(*t1 + Duration::seconds((*t2 * 86_400) as i64))
-            }
-            (Eval::Time(t1), Eval::Float(t2)) => {
-                Eval::Time(*t1 + Duration::seconds((t2 * 86_400.0) as i64))
-            }
-        )
-    }
+    generate_binop_method!(add, +,
+        (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 + Duration::days(*d2 as i64)),
+        (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 + Duration::days(*d1 as i64)),
+        (Eval::Time(t1), Eval::Integer(t2)) => {
+            Eval::Time(*t1 + Duration::seconds((*t2 * 86_400) as i64))
+        }
+        (Eval::Time(t1), Eval::Float(t2)) => {
+            Eval::Time(*t1 + Duration::seconds((t2 * 86_400.0) as i64))
+        }
+    );
 }
 
 impl Sub for Eval {
-    type Output = Eval;
-
-    fn sub(self, rhs: Eval) -> Eval {
-        generate_binop_method!(&self, &rhs, -,
-            (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 - Duration::days(*d2 as i64)),
-            (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 - Duration::days(*d1 as i64)),
-            (Eval::Time(t1), Eval::Integer(t2)) => {
-                Eval::Time(*t1 - Duration::seconds((*t2 * 86_400) as i64))
-            }
-            (Eval::Time(t1), Eval::Float(t2)) => {
-                Eval::Time(*t1 - Duration::seconds((t2 * 86_400.0) as i64))
-            }
-        )
+    generate_binop_method!(sub, -, (Eval::Date(d1), Eval::Integer(d2)) => Eval::Date(*d1 - Duration::days(*d2 as i64)),
+    (Eval::Integer(d1), Eval::Date(d2)) => Eval::Date(*d2 - Duration::days(*d1 as i64)),
+    (Eval::Time(t1), Eval::Integer(t2)) => {
+        Eval::Time(*t1 - Duration::seconds((*t2 * 86_400) as i64))
     }
+    (Eval::Time(t1), Eval::Float(t2)) => {
+        Eval::Time(*t1 - Duration::seconds((t2 * 86_400.0) as i64))
+    });
 }
 
 impl Mul for Eval {
-    type Output = Eval;
-
-    fn mul(self, rhs: Eval) -> Eval {
-        generate_binop_method!(&self, &rhs, *,)
-    }
+    generate_binop_method!(mul, *,);
 }
 
 impl Div for Eval {
-    type Output = Eval;
-
-    fn div(self, rhs: Eval) -> Eval {
-        generate_binop_method!(&self, &rhs, /,)
-    }
+    generate_binop_method!(div, /,);
 }
 
 impl Neg for Eval {

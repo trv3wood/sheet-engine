@@ -27,6 +27,16 @@ pub enum Formula {
     Text(String),
 }
 type EvalResult = std::result::Result<Eval, String>;
+macro_rules! formula_method {
+    ($method:ident -> $ret:ty, $convert:ident) => {
+        fn $method(&self, sheet: &Sheet) -> Result<$ret, String> {
+            match self {
+                Formula::RangeRef(range) => Ok(range.$method(sheet)),
+                _ => Ok(self.eval(sheet)?.$convert()),
+            }
+        }
+    };
+}
 impl Formula {
     ///   创建一个新的 `Formula`，表示对指定列和行的单个单元格的引用。
     ///
@@ -53,80 +63,56 @@ impl Formula {
         Eval::Integer(v as i32)
     }
 
-    fn sum(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
+    formula_method!(sum -> f64, to_f64);
+    fn sum_handle(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
         args.iter()
             .try_fold(0.0, |acc, arg| -> Result<f64, String> {
-                if let Formula::RangeRef(range) = arg {
-                    Ok(acc + range.sum(sheet))
-                } else {
-                    Ok(acc + arg.eval(sheet)?.to_f64())
-                }
+                Ok(acc + arg.sum(sheet)?)
             })
             .map(Eval::Float)
     }
 
-    fn max(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
+    formula_method!(max -> f64, to_f64);
+    fn max_handle(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
         args.iter()
             .try_fold(std::f64::NEG_INFINITY, |acc, arg| -> Result<f64, String> {
-                let item = if let Formula::RangeRef(range) = arg {
-                    range.max(sheet)
-                } else {
-                    arg.eval(sheet)?.to_f64()
-                };
-                if acc < item {
-                    Ok(item)
-                } else {
-                    Ok(acc)
-                }
+                let item = arg.max(sheet)?;
+                Ok(if acc < item { item } else { acc })
             })
             .map(Eval::Float)
     }
 
-    fn min(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
+    formula_method!(min -> f64, to_f64);
+    fn min_handle(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
         args.iter()
             .try_fold(std::f64::INFINITY, |acc, arg| -> Result<f64, String> {
-                let item = if let Formula::RangeRef(range) = arg {
-                    range.min(sheet)
-                } else {
-                    arg.eval(sheet)?.to_f64()
-                };
-                if acc > item {
-                    Ok(item)
-                } else {
-                    Ok(acc)
-                }
+                let item = arg.min(sheet)?;
+                Ok(if acc > item { item } else { acc })
             })
             .map(Eval::Float)
     }
 
-    fn any(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
+    formula_method!(any -> bool, to_bool);
+    fn any_hanlde(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
         for arg in args.iter() {
-            if let Formula::RangeRef(range) = arg {
-                if range.any(sheet) {
-                    return Ok(Eval::Boolean(true));
-                }
-            } else {
-                if arg.eval(sheet)?.to_bool() {
-                    return Ok(Eval::Boolean(true));
-                }
+            if arg.any(sheet)? {
+                return Ok(Eval::Boolean(true));
             }
         }
         Ok(Eval::Boolean(false))
     }
 
-    fn all(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
-        args.iter()
-            .try_fold(true, |acc, arg| -> Result<bool, String> {
-                if let Formula::RangeRef(range) = arg {
-                    Ok(acc && range.all(sheet))
-                } else {
-                    Ok(acc && arg.eval(sheet)?.to_bool())
-                }
-            })
-            .map(Eval::Boolean)
+    formula_method!(all -> bool, to_bool);
+    fn all_handle(args: &Vec<Formula>, sheet: &Sheet) -> EvalResult {
+        for arg in args.iter() {
+            if !arg.all(sheet)? {
+                return Ok(Eval::Boolean(false));
+            }
+        }
+        Ok(Eval::Boolean(true))
     }
 
-    fn compute_if_statement(sheet: &Sheet, args: &Vec<Formula>) -> EvalResult {
+    fn if_handle(sheet: &Sheet, args: &Vec<Formula>) -> EvalResult {
         if args.len() != 3 {
             return Err("IF function takes exactly 3 arguments".to_string());
         }
@@ -202,14 +188,14 @@ impl Formula {
             Formula::RangeRef(range) => Ok(Eval::Float(range.sum(sheet))),
             Formula::Text(s) => Ok(Eval::Text(s.to_string())),
             Formula::Func(name, args) => match name.as_str() {
-                "SUM" => Self::sum(args, sheet),
+                "SUM" => Self::sum_handle(args, sheet),
                 "COUNT" => Ok(Self::count(args, sheet)),
-                "AVG" => Ok(Self::sum(args, sheet)? / Self::count(args, sheet)),
-                "MAX" => Self::max(args, sheet),
-                "MIN" => Self::min(args, sheet),
-                "AND" => Self::all(args, sheet),
-                "OR" => Self::any(args, sheet),
-                "IF" => Self::compute_if_statement(sheet, args),
+                "AVG" => Ok(Self::sum_handle(args, sheet)? / Self::count(args, sheet)),
+                "MAX" => Self::max_handle(args, sheet),
+                "MIN" => Self::min_handle(args, sheet),
+                "AND" => Self::all_handle(args, sheet),
+                "OR" => Self::any_hanlde(args, sheet),
+                "IF" => Self::if_handle(sheet, args),
                 "ROUND" => Self::round(sheet, args),
                 "VLOOKUP" => Self::vlookup(sheet, args),
                 "TEXTJOIN" => Self::textjoin(sheet, args),
@@ -256,6 +242,7 @@ impl Formula {
 }
 
 mod tests {
+    #[allow(unused)]
     macro_rules! test_join {
         ($lhs:literal, $rhs:literal) => {
             let formula = crate::PARSER
@@ -279,6 +266,7 @@ mod tests {
         test_join!("34", "\"aaa\"");
     }
 
+    #[allow(unused)]
     macro_rules! test_or {
         ($lhs:expr, $rhs:expr, $expected: expr) => {
             let formula = crate::PARSER
