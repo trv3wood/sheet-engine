@@ -8,16 +8,23 @@ use std::{
     panic, ptr,
 };
 
+use evaluate::Evaluate;
 use lalrpop_util::lalrpop_mod;
 use lazy_static::lazy_static;
+use operation::FormulaErr;
 lalrpop_mod!(formula);
 pub mod ast;
 mod cell;
+mod cond;
 mod evaluate;
 mod ffi;
 mod operation;
 
+lalrpop_mod!(condition);
 lazy_static! {
+    static ref CONDITION_PARSER: condition::ConditionParser = condition::ConditionParser::new();
+    static ref PRIMETIVE_PARSER: condition::PrimitiveTypeParser =
+        condition::PrimitiveTypeParser::new();
     static ref PARSER: formula::ExprParser = formula::ExprParser::new();
 }
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
@@ -44,21 +51,15 @@ pub extern "C" fn rust_parse_data_entry_point(
     // 捕获 Rust panic 防止传播到 C++
     let result = panic::catch_unwind(|| {
         // 包装所有可能失败的操作
-        let parse_result = || -> Result<CString, (ErrorKind, CString)> {
+        let parse_result = || -> Result<CString, FormulaErr> {
             // 安全转换 C 字符串（带错误处理）
-            let input_str = unsafe { CStr::from_ptr(formula) }.to_str().map_err(|e| {
-                (
-                    ErrorKind::Utf8Error,
-                    CString::new(format!("UTF-8 Error: {}", e)).unwrap(),
-                )
-            })?;
+            let input_str = unsafe { CStr::from_ptr(formula) }
+                .to_str()
+                .map_err(|e| FormulaErr::Utf8Error(e.to_string()))?;
             // 业务逻辑解析
-            let ast = PARSER.parse(&input_str[1..]).map_err(|e| {
-                (
-                    ErrorKind::ParseError,
-                    CString::new(format!("Parse Error: {:?}", e)).unwrap(),
-                )
-            })?;
+            let ast = PARSER
+                .parse(&input_str[1..])
+                .map_err(|e| FormulaErr::from(e))?;
             #[cfg(debug_assertions)]
             eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
             // 执行评估（假设 eval 返回 Result 类型）
@@ -66,7 +67,7 @@ pub extern "C" fn rust_parse_data_entry_point(
             let eval_result = ast.eval(&sheet);
             match eval_result {
                 Ok(eval) => Ok(CString::new(eval.to_string()).unwrap()),
-                Err(e) => Err((ErrorKind::EvalError, CString::new(e).unwrap())),
+                Err(e) => Err(e),
             }
         };
         // 处理业务逻辑结果
@@ -94,28 +95,30 @@ pub extern "C" fn rust_parse_data_entry_point(
                     }
                     success_str.into_raw()
                 }
-                Err(error_str) => {
+                Err(error) => {
                     // 传递错误信息（带指针有效性检查）
-                    let (kind, error_str) = error_str;
                     if !error_message.is_null() {
-                        unsafe { *error_message = error_str.into_raw() };
+                        unsafe {
+                            *error_message = CString::new(error.to_string()).unwrap().into_raw()
+                        };
                     }
-                    match kind {
-                        ErrorKind::ParseError => CString::new("#NAME?").unwrap().into_raw(),
-                        ErrorKind::EvalError => CString::new("#VALUE!").unwrap().into_raw(),
-                        ErrorKind::Utf8Error => CString::new("#UTF8_ERROR!").unwrap().into_raw() 
-                    }
+                    CString::new(error.short()).unwrap().into_raw()
                 }
             }
         }
         Err(e) => {
+            let e = if let Some(e) = e.downcast_ref::<FormulaErr>() {
+                e
+            } else {
+                &FormulaErr::UnknownError(format!("Unknown error occurred: {:?}", e))
+            };
             // 处理 panic 情况
             unsafe { *status = false };
-            let panic_msg = CString::new(format!("Rust Panic Occurred {:?}", e)).unwrap();
+            let panic_msg = CString::new(e.to_string()).unwrap();
             if !error_message.is_null() {
                 unsafe { *error_message = panic_msg.into_raw() };
             }
-            CString::new("#ERROR!").unwrap().into_raw()
+            CString::new(e.short()).unwrap().into_raw()
         }
     }
 }
@@ -126,11 +129,4 @@ pub extern "C" fn rust_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = unsafe { CString::from_raw(ptr) }; // 手动释放内存
     }
-}
-
-#[derive(Debug)]
-enum ErrorKind {
-    ParseError,
-    EvalError,
-    Utf8Error,
 }

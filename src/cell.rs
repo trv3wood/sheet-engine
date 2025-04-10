@@ -1,4 +1,4 @@
-use crate::ffi::Sheet;
+use crate::{cond::Condition, evaluate::Evaluate, ffi::Sheet, operation::FormulaErr};
 
 /// 单元格的引用
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -41,6 +41,48 @@ impl Cell {
     pub fn range_size(&self, other: &Self) -> usize {
         (other.col - self.col + 1) * (other.row - self.row + 1)
     }
+
+    pub fn sumif(&self, other: &Self, sheet: &Sheet, cond: &Condition) -> Result<f64, FormulaErr> {
+        let mut sum = 0.0;
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
+                let data_to_cmp = sheet.data(row, col);
+                if data_to_cmp.is_empty() {
+                    continue;
+                }
+                let result = cond.eval((&data_to_cmp, sheet))?;
+                if result {
+                    sum += sheet.dataf64(row, col);
+                }
+            }
+        }
+        Ok(sum)
+    }
+
+    pub fn countif(
+        &self,
+        other: &Self,
+        sheet: &Sheet,
+        cond: &Condition,
+    ) -> Result<usize, FormulaErr> {
+        let mut count = 0;
+        dbg!(cond);
+        for row in self.row..=other.row.min(sheet.row_count - 1) {
+            for col in self.col..=other.col.min(sheet.col_count - 1) {
+                let data_to_cmp = sheet.data(row, col);
+                if data_to_cmp.is_empty() {
+                    continue;
+                }
+                let result = cond.eval((&data_to_cmp, sheet))?;
+                dbg!(result);
+                if result {
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
+    }
+
     /// 返回范围的最大值
     /// Returns the maximum value of the range
     /// ## 用例
@@ -56,7 +98,7 @@ impl Cell {
         let end_col = other.col.min(sheet.col_count - 1);
         for row in self.row..=end_row {
             for col in self.col..=end_col {
-                max = max.max(sheet.model_get_data(row, col));
+                max = max.max(sheet.dataf64(row, col));
             }
         }
         max
@@ -70,7 +112,7 @@ impl Cell {
         let end_col = other.col.min(sheet.col_count - 1);
         for row in self.row..=end_row {
             for col in self.col..=end_col {
-                min = min.min(sheet.model_get_data(row, col));
+                min = min.min(sheet.dataf64(row, col));
             }
         }
         min
@@ -81,7 +123,7 @@ impl Cell {
     pub fn any(&self, other: &Self, sheet: &Sheet) -> bool {
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
-                if sheet.model_get_data(row, col) != 0.0 {
+                if sheet.dataf64(row, col) != 0.0 {
                     return true;
                 }
             }
@@ -94,7 +136,7 @@ impl Cell {
     pub fn all(&self, other: &Self, sheet: &Sheet) -> bool {
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
-                if sheet.model_get_data(row, col) == 0.0 {
+                if sheet.dataf64(row, col) == 0.0 {
                     return false;
                 }
             }
@@ -108,7 +150,7 @@ impl Cell {
         let mut sum = 0.0;
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
-                sum += sheet.model_get_data(row, col);
+                sum += sheet.dataf64(row, col);
             }
         }
         sum
@@ -120,11 +162,11 @@ impl Cell {
         let mut result = String::new();
         for row in self.row..=other.row.min(sheet.row_count - 1) {
             for col in self.col..=other.col.min(sheet.col_count - 1) {
-                let get_str = sheet.model_get_string(row, col);
+                let get_str = sheet.datastr(row, col);
                 if ignore_empty && get_str.is_empty() {
                     continue;
                 }
-                result.push_str(&sheet.model_get_string(row, col));
+                result.push_str(&sheet.datastr(row, col));
                 result.push_str(delimiter);
             }
         }
@@ -203,6 +245,8 @@ impl CellRange {
     generate_range_method!(all -> bool, );
     generate_range_method!(sum -> f64, );
     generate_range_method!(join -> String, delimiter: &str, ignore_empty: bool);
+    generate_range_method!(countif -> Result<usize, FormulaErr>, cond: &Condition);
+    generate_range_method!(sumif-> Result<f64, FormulaErr>, cond: &Condition);
     pub fn count(&self, sheet: &Sheet) -> usize {
         match self {
             Self::RowRange(start, end) => (end - start + 1) * sheet.col_count,
@@ -214,7 +258,11 @@ impl CellRange {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast::Formula, evaluate::Eval, formula, PARSER};
+    use crate::{
+        ast::Formula,
+        evaluate::{Eval, Evaluate},
+        formula, PARSER,
+    };
 
     use super::*;
     #[test]
@@ -277,12 +325,13 @@ mod tests {
     ) {
         assert!(parser.parse(s).is_ok(),);
     }
+    use crate::operation::*;
     #[test]
     fn parse_function_call() {
         assert_eq!(
             PARSER.parse("SUM(A1:B2)").unwrap(),
             Formula::Func(
-                "SUM".to_string(),
+                Names::SUM,
                 vec![Formula::RangeRef(CellRange::Range(
                     Cell::new(0, 0),
                     Cell::new(1, 1)
@@ -292,7 +341,7 @@ mod tests {
         assert_eq!(
             PARSER.parse("SUM(A1:AA100)").unwrap(),
             Formula::Func(
-                "SUM".to_string(),
+                Names::SUM,
                 vec![Formula::RangeRef(CellRange::Range(
                     Cell::new(0, 0),
                     Cell::new(99, 26)

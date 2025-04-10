@@ -1,6 +1,12 @@
 use std::str::FromStr;
-use crate::ast::{self, Op, Formula};
+use crate::ast::{self, Formula};
+use crate::operation::{Op, Names, FormulaErr};
+use crate::cell::{Cell, CellRange};
+use lalrpop_util::ParseError;
 grammar;
+extern {
+    type Error = FormulaErr;
+}
 
 pub Expr: Formula = {
     <logical:LogicalOrExpr> => *logical,
@@ -59,17 +65,19 @@ PrimaryExpr: Box<Formula> = {
     <StrLiteral> => Box::new(ast::Formula::Text(<>.trim_matches('"').to_string())),
     <CellRef> => Box::new(ast::Formula::CellRef(<>)),
     <Range> => Box::new(ast::Formula::RangeRef(<>)),
-    <f:FnCall> => Box::new(ast::Formula::Func(f.0.to_string(), f.1)),
+    <f:FnCall> => Box::new(ast::Formula::Func(f.0, f.1)),
     "(" <LogicalOrExpr> ")" => <>,
 };
 
 StrLiteral: &'input str = r#""[^"]*""#;
 
-FnCall: (&'input str, Vec<ast::Formula>) = {
+FnCall: (Names, Vec<ast::Formula>) = {
     <i:Ident> "(" <a:Args> ")" => (i, a),
 };
 
-Ident: &'input str = r"[a-zA-Z_]*";
+Ident: Names = r"[a-zA-Z_]*" =>? Names::new(<>).map_err(|e| ParseError::User {
+    error: e,
+});
 
 Args = Comma<Expr>;
 
@@ -83,26 +91,26 @@ Comma<T>: Vec<T> = {
     }
 };
 
-Range: ast::CellRange = {
-    <start:CellRef> ":" <end:CellRef> => ast::CellRange::Range(start, end),
-    <r"[A-Z]+:[A-Z]+"> => ast::CellRange::col_range(<>),
-    <r"[1-9]\d*:[1-9]\d*"> => ast::CellRange::row_range(<>),
+Range: CellRange = {
+    <start:CellRef> ":" <end:CellRef> => CellRange::Range(start, end),
+    <r"[A-Z]+:[A-Z]+"> => CellRange::col_range(<>),
+    <r"[1-9]\d*:[1-9]\d*"> => CellRange::row_range(<>),
 };
 
-CellRef: ast::Cell = {
-    <r:r"[A-Za-z]+\$?[0-9]+"> => ast::Cell::from(r)
+CellRef: Cell = {
+    <r:r"[A-Za-z]+\$?[0-9]+"> => Cell::from(r)
 };
 
 // 浮点数（必须包含小数点或科学计数法）
 Float: f64 = {
     r"(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+" 
-        => f64::from_str(<>).unwrap()
+        =>? f64::from_str(<>).map_err(|_| ParseError::User { error: FormulaErr::OverflowError }),
 };
 
 // 纯整数（无小数点或科学计数法）
 Int: i32 = {
     r"\d+" 
-        => i32::from_str(<>).unwrap()
+        =>? i32::from_str(<>).map_err(|_| ParseError::User { error: FormulaErr::OverflowError }),
 };
 
 Boolean: bool = {

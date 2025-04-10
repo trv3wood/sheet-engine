@@ -1,6 +1,6 @@
 use std::{ffi::CString, os::raw::c_void};
 
-use crate::cell::Cell;
+use crate::{cell::Cell, evaluate::Eval, PRIMETIVE_PARSER};
 
 pub struct Sheet {
     ptr: *const c_void,
@@ -21,10 +21,29 @@ impl Sheet {
     pub fn get_cell_data(&self, cell: &Cell) -> f64 {
         unsafe { crate::model_get_data(self.ptr, cell.row as i32, cell.col as i32) }
     }
-    pub fn model_get_data(&self, row: usize, col: usize) -> f64 {
+    pub fn get_cell_string(&self, cell: &Cell) -> String {
+        self.datastr(cell.row, cell.col)
+    }
+    pub fn data(&self, row: usize, col: usize) -> Eval {
+        let data_str = self.datastr(row, col);
+        let parse_result = PRIMETIVE_PARSER.parse(&data_str);
+        if let Err(_) = parse_result {
+            if data_str.is_empty() {
+                Eval::Empty
+            } else {
+                Eval::Text(data_str)
+            }
+        } else {
+            parse_result.unwrap()
+        }
+    }
+    pub fn datacell(&self, cell: &Cell) -> Eval {
+        self.data(cell.row, cell.col)
+    }
+    pub fn dataf64(&self, row: usize, col: usize) -> f64 {
         unsafe { crate::model_get_data(self.ptr, row as i32, col as i32) }
     }
-    pub fn model_get_string(&self, row: usize, col: usize) -> String {
+    pub fn datastr(&self, row: usize, col: usize) -> String {
         let c_str_ptr = unsafe { crate::model_get_string(self.ptr, row as i32, col as i32) };
         let c_str = unsafe { std::ffi::CStr::from_ptr(c_str_ptr) };
         let string = c_str.to_string_lossy().into_owned();

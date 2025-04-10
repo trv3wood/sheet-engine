@@ -2,6 +2,8 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use time::{Date, Duration, OffsetDateTime};
 
+use crate::operation::FormulaErr;
+
 macro_rules! generate_binop_method {
     ($method:ident, $op:tt, $($extra:tt)*) => {
         type Output = Eval;
@@ -20,7 +22,7 @@ macro_rules! generate_binop_method {
 /// 评估的结果
 ///
 /// Evaluation result
-#[derive(Debug, PartialEq, PartialOrd)]
+#[derive(Debug)]
 pub enum Eval {
     Boolean(bool),
     Float(f64),
@@ -28,25 +30,61 @@ pub enum Eval {
     Text(String),
     Date(Date),
     Time(OffsetDateTime),
+    Empty,
+}
+impl PartialEq for Eval {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Eval::Integer(l), Eval::Integer(r)) => l == r,
+            (Eval::Integer(l), Eval::Float(r)) => *l as f64 == *r,
+            (Eval::Float(l), Eval::Integer(r)) => *l == *r as f64,
+            _ => false,
+        }
+    }
+}
+impl PartialOrd for Eval {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        match (self, other) {
+            (Eval::Integer(l), Eval::Integer(r)) => i32::partial_cmp(l, r),
+            (Eval::Integer(l), Eval::Float(r)) => f64::partial_cmp(&(*l as f64), r),
+            (Eval::Float(l), Eval::Integer(r)) => f64::partial_cmp(l, &(*r as f64)),
+            _ => None,
+        }
+    }
 }
 impl TryInto<String> for Eval {
-    type Error = String;
+    type Error = FormulaErr;
     fn try_into(self) -> Result<String, Self::Error> {
         match self {
             Eval::Text(s) => Ok(s),
-            _ => Err(format!(
+            _ => Err(FormulaErr::TypeError(format!(
                 "Cannot convert {:?} to string, try adding quotes",
                 self
-            )),
+            ))),
         }
     }
 }
 impl TryInto<bool> for Eval {
-    type Error = String;
+    type Error = FormulaErr;
     fn try_into(self) -> Result<bool, Self::Error> {
         match self {
             Eval::Boolean(b) => Ok(b),
-            _ => Err(format!("Cannot convert {:?} to boolean", self)),
+            _ => Err(FormulaErr::TypeError(format!(
+                "Cannot convert {:?} to boolean",
+                self
+            ))),
+        }
+    }
+}
+impl TryFrom<Eval> for i32 {
+    type Error = FormulaErr;
+    fn try_from(value: Eval) -> Result<Self, Self::Error> {
+        match value {
+            Eval::Integer(n) => Ok(n),
+            _ => Err(FormulaErr::TypeError(format!(
+                "Cannot convert {:?} to integer",
+                value
+            ))),
         }
     }
 }
@@ -65,6 +103,7 @@ impl ToString for Eval {
                 .unwrap();
                 t.format(&format).unwrap()
             }
+            Eval::Empty => String::new(),
         }
     }
 }
@@ -92,6 +131,9 @@ impl Eval {
             Eval::Boolean(b) => *b as i32,
             _ => 0,
         }
+    }
+    pub fn is_empty(&self) -> bool {
+        return Eval::Empty == *self;
     }
 }
 impl Add for Eval {
@@ -137,4 +179,9 @@ impl Neg for Eval {
             _ => return self,
         }
     }
+}
+
+pub trait Evaluate<T> {
+    type Output: ?Sized;
+    fn eval(&self, datamodel: T) -> Self::Output;
 }

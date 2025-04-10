@@ -1,0 +1,60 @@
+use crate::operation::Op;
+use crate::cell::Cell;
+use crate::cond::Condition;
+use crate::evaluate::Eval;
+use std::str::FromStr;
+use crate::operation::FormulaErr;
+use lalrpop_util::ParseError;
+grammar;
+extern {
+    type Error = FormulaErr;
+}
+
+pub Condition: Condition = {
+    #[precedence(level="0")]
+    <PrimitiveType> => Condition::ValEq(<>),
+    <CellRef> => Condition::CellEq(<>),
+    #[precedence(level="1")]
+    "=" <PrimitiveType> => Condition::Predicate(Op::Eq, <>),
+    "!=" <PrimitiveType> => Condition::Predicate(Op::Ne, <>),
+    ">=" <PrimitiveType> => Condition::Predicate(Op::Ge, <>),
+    ">" <PrimitiveType> => Condition::Predicate(Op::Gt, <>),
+    "<" <PrimitiveType> => Condition::Predicate(Op::Lt, <>),
+    "<=" <PrimitiveType> => Condition::Predicate(Op::Le, <>),
+
+    "="  <CellRef> => Condition::PredCell(Op::Eq, <>),
+    "!=" <CellRef> => Condition::PredCell(Op::Ne, <>),
+    ">=" <CellRef> => Condition::PredCell(Op::Ge, <>),
+    ">"  <CellRef> => Condition::PredCell(Op::Gt, <>),
+    "<"  <CellRef> => Condition::PredCell(Op::Lt, <>),
+    "<=" <CellRef> => Condition::PredCell(Op::Le, <>),
+    #[precedence(level="2")]
+    <r"#\S+"> =>? Condition::regex(&<>[1..]).map_err(|ferr| {ParseError::User {error: ferr}})
+};
+
+pub PrimitiveType: Eval = {
+    <Boolean> => Eval::Boolean(<>),
+    <Int> =>  Eval::Integer(<>),
+    <Float> => Eval::Float(<>),
+};
+
+CellRef: Cell = {
+    <r:r"[A-Za-z]+\$?[0-9]+"> => Cell::from(r)
+};
+
+// 浮点数（必须包含小数点或科学计数法）
+Float: f64 = {
+    r"(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+" 
+        =>? f64::from_str(<>).map_err(|_| ParseError::User { error: FormulaErr::OverflowError }),
+};
+
+// 纯整数（无小数点或科学计数法）
+Int: i32 = {
+    r"\d+" 
+        =>? i32::from_str(<>).map_err(|_| ParseError::User { error: FormulaErr::OverflowError }),
+};
+
+Boolean: bool = {
+    "true" => true,
+    "false" => false,
+};
