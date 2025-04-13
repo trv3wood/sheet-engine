@@ -1,4 +1,6 @@
-use crate::{cond::Condition, evaluate::Evaluate, ffi::Sheet, operation::FormulaErr};
+use std::f64;
+
+use crate::{cond::Condition, ffi::Sheet, operation::FormulaErr};
 
 /// 单元格的引用
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -41,22 +43,8 @@ impl Cell {
     pub fn range_size(&self, other: &Self) -> usize {
         (other.col - self.col + 1) * (other.row - self.row + 1)
     }
-
     pub fn sumif(&self, other: &Self, sheet: &Sheet, cond: &Condition) -> Result<f64, FormulaErr> {
-        let mut sum = 0.0;
-        for row in self.row..=other.row.min(sheet.row_count - 1) {
-            for col in self.col..=other.col.min(sheet.col_count - 1) {
-                let data_to_cmp = sheet.data(row, col);
-                if data_to_cmp.is_empty() {
-                    continue;
-                }
-                let result = cond.eval((&data_to_cmp, sheet))?;
-                if result {
-                    sum += sheet.dataf64(row, col);
-                }
-            }
-        }
-        Ok(sum)
+        sheet.try_filter_and_fold(self, other, sheet, cond, 0.0, |sum, f| sum + f)
     }
 
     pub fn countif(
@@ -65,22 +53,7 @@ impl Cell {
         sheet: &Sheet,
         cond: &Condition,
     ) -> Result<usize, FormulaErr> {
-        let mut count = 0;
-        dbg!(cond);
-        for row in self.row..=other.row.min(sheet.row_count - 1) {
-            for col in self.col..=other.col.min(sheet.col_count - 1) {
-                let data_to_cmp = sheet.data(row, col);
-                if data_to_cmp.is_empty() {
-                    continue;
-                }
-                let result = cond.eval((&data_to_cmp, sheet))?;
-                dbg!(result);
-                if result {
-                    count += 1;
-                }
-            }
-        }
-        Ok(count)
+        sheet.try_filter_and_fold(self, other, sheet, cond, 0, |count, _| count + 1)
     }
 
     /// 返回范围的最大值
@@ -92,30 +65,14 @@ impl Cell {
     /// let ptr = /* sheet ptr */;
     /// let sheet: Sheet = Sheet::new(ptr);
     /// assert_eq!(cell1.range_max(&cell2, &sheet), 0.0);
-    pub fn max(&self, other: &Self, sheet: &Sheet) -> f64 {
-        let mut max = std::f64::NEG_INFINITY;
-        let end_row = other.row.min(sheet.row_count - 1);
-        let end_col = other.col.min(sheet.col_count - 1);
-        for row in self.row..=end_row {
-            for col in self.col..=end_col {
-                max = max.max(sheet.dataf64(row, col));
-            }
-        }
-        max
+    pub fn max(&self, other: &Self, sheet: &Sheet) -> Result<f64, FormulaErr> {
+        sheet.fold_range_f64(self, other, f64::NEG_INFINITY, |acc, f| acc.max(*f))
     }
     /// 返回范围的最小值
     ///
     /// Returns the minimum value of the range
-    pub fn min(&self, other: &Self, sheet: &Sheet) -> f64 {
-        let mut min = std::f64::INFINITY;
-        let end_row = other.row.min(sheet.row_count - 1);
-        let end_col = other.col.min(sheet.col_count - 1);
-        for row in self.row..=end_row {
-            for col in self.col..=end_col {
-                min = min.min(sheet.dataf64(row, col));
-            }
-        }
-        min
+    pub fn min(&self, other: &Self, sheet: &Sheet) -> Result<f64, FormulaErr> {
+        sheet.fold_range_f64(self, other, f64::INFINITY, |acc, f| acc.min(*f))
     }
     /// 如果范围中的任何单元格包含非零值，则返回 `true`。
     ///
@@ -146,31 +103,25 @@ impl Cell {
     /// 返回范围的和
     ///
     /// Returns the sum of the range
-    pub fn sum(&self, other: &Self, sheet: &Sheet) -> f64 {
-        let mut sum = 0.0;
-        for row in self.row..=other.row.min(sheet.row_count - 1) {
-            for col in self.col..=other.col.min(sheet.col_count - 1) {
-                sum += sheet.dataf64(row, col);
-            }
-        }
-        sum
+    pub fn sum(&self, other: &Self, sheet: &Sheet) -> Result<f64, FormulaErr> {
+        sheet.fold_range_f64(self, other, 0.0, |acc, f: &f64| acc + f)
     }
     /// 返回范围的连接字符串
     ///
     /// Returns the concatenated string of the range
-    pub fn join(&self, other: &Self, sheet: &Sheet, delimiter: &str, ignore_empty: bool) -> String {
-        let mut result = String::new();
-        for row in self.row..=other.row.min(sheet.row_count - 1) {
-            for col in self.col..=other.col.min(sheet.col_count - 1) {
-                let get_str = sheet.datastr(row, col);
-                if ignore_empty && get_str.is_empty() {
-                    continue;
-                }
-                result.push_str(&sheet.datastr(row, col));
+    pub fn join(
+        &self,
+        other: &Self,
+        sheet: &Sheet,
+        delimiter: &str,
+        ignore_empty: bool,
+    ) -> Result<String, FormulaErr> {
+        sheet.try_fold(self, other, String::new(), |result, s: String| {
+            if !(ignore_empty && s.is_empty()) {
+                result.push_str(&s);
                 result.push_str(delimiter);
             }
-        }
-        result
+        })
     }
 }
 macro_rules! generate_range_method {
@@ -193,6 +144,11 @@ macro_rules! generate_range_method {
             }
         }
     };
+}
+impl std::fmt::Display for Cell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({}, {})", self.row, self.col)
+    }
 }
 
 /// 单元格范围
@@ -239,12 +195,12 @@ impl CellRange {
             end_row.parse::<usize>().unwrap() - 1,
         )
     }
-    generate_range_method!(max -> f64, );
-    generate_range_method!(min -> f64, );
+    generate_range_method!(max -> Result<f64, FormulaErr>, );
+    generate_range_method!(min -> Result<f64, FormulaErr>, );
     generate_range_method!(any -> bool, );
     generate_range_method!(all -> bool, );
-    generate_range_method!(sum -> f64, );
-    generate_range_method!(join -> String, delimiter: &str, ignore_empty: bool);
+    generate_range_method!(sum -> Result<f64, FormulaErr>, );
+    generate_range_method!(join -> Result<String, FormulaErr>, delimiter: &str, ignore_empty: bool);
     generate_range_method!(countif -> Result<usize, FormulaErr>, cond: &Condition);
     generate_range_method!(sumif-> Result<f64, FormulaErr>, cond: &Condition);
     pub fn count(&self, sheet: &Sheet) -> usize {
@@ -258,11 +214,7 @@ impl CellRange {
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        ast::Formula,
-        evaluate::{Eval, Evaluate},
-        formula, PARSER,
-    };
+    use crate::{ast::Formula, evaluate::Eval, formula, visitor, PARSER};
 
     use super::*;
     #[test]
@@ -300,13 +252,11 @@ mod tests {
         );
     }
     fn _parse_expr(s: &str, expected: Eval, parser: &formula::ExprParser) {
-        let ast = parser.parse(s);
-        if ast.is_err() {
-            dbg!(&ast);
-        }
+        let ast = parser.parse(s).map_err(|f| dbg!(f));
         assert!(ast.is_ok());
         let sheet = unsafe { Sheet::test_instance() };
-        assert_eq!(ast.unwrap().eval(&sheet).unwrap(), expected);
+        let mut visitor = visitor::EvalVisitor::new(sheet);
+        assert_eq!(ast.unwrap().accept(&mut visitor).unwrap(), expected);
     }
 
     #[test]
@@ -329,12 +279,12 @@ mod tests {
     #[test]
     fn parse_function_call() {
         assert_eq!(
-            PARSER.parse("SUM(A1:B2)").unwrap(),
+            PARSER.parse("COUNT(A1:AA26463677)").unwrap(),
             Formula::Func(
-                Names::SUM,
+                Names::COUNT,
                 vec![Formula::RangeRef(CellRange::Range(
                     Cell::new(0, 0),
-                    Cell::new(1, 1)
+                    Cell::new(26463676, 26)
                 ))]
             )
         );
@@ -353,12 +303,12 @@ mod tests {
                 "{:?}",
                 PARSER.parse("SUM(A1:AA100, (114.514+19.19810) * 212, 2 + 3)")
             ),
-            r#"Ok(Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 99, col: 26 })), BinOp(Mul, BinOp(Add, Float(114.514), Float(19.1981)), Integer(212)), BinOp(Add, Integer(2), Integer(3))]))"#
+            r#"Ok(Func(SUM, [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 99, col: 26 })), BinOp(Mul, BinOp(Add, Float(114.514), Float(19.1981)), Integer(212)), BinOp(Add, Integer(2), Integer(3))]))"#
         );
         let complex_expr = r#"TEXTJOIN(" ", true, "complex_expr", ROUND(SUM(A1:B2), 2) + MAX(A1:B2) * MIN(A1:B2))"#;
         assert_eq!(
             format!("{:?}", PARSER.parse(complex_expr)),
-            r#"Ok(Func("TEXTJOIN", [Text(" "), Bool(true), Text("complex_expr"), BinOp(Add, Func("ROUND", [Func("SUM", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Integer(2)]), BinOp(Mul, Func("MAX", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Func("MIN", [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))])))]))"#
+            "Ok(Func(TEXTJOIN, [Text(\"\\\" \\\"\"), Bool(true), Text(\"\\\"complex_expr\\\"\"), BinOp(Add, Func(ROUND, [Func(SUM, [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Integer(2)]), BinOp(Mul, Func(MAX, [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))]), Func(MIN, [RangeRef(Range(Cell { row: 0, col: 0 }, Cell { row: 1, col: 1 }))])))]))"
         );
     }
 

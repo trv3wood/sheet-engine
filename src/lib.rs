@@ -8,19 +8,20 @@ use std::{
     panic, ptr,
 };
 
-use evaluate::Evaluate;
 use lalrpop_util::lalrpop_mod;
 use lazy_static::lazy_static;
 use operation::FormulaErr;
+use visitor::EvalVisitor;
 lalrpop_mod!(formula);
+lalrpop_mod!(condition);
 pub mod ast;
 mod cell;
 mod cond;
 mod evaluate;
 mod ffi;
 mod operation;
+mod visitor;
 
-lalrpop_mod!(condition);
 lazy_static! {
     static ref CONDITION_PARSER: condition::ConditionParser = condition::ConditionParser::new();
     static ref PRIMETIVE_PARSER: condition::PrimitiveTypeParser =
@@ -64,7 +65,8 @@ pub extern "C" fn rust_parse_data_entry_point(
             eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
             // 执行评估（假设 eval 返回 Result 类型）
             let sheet = Sheet::new(model_ptr);
-            let eval_result = ast.eval(&sheet);
+            let mut visitor = EvalVisitor::new(sheet);
+            let eval_result = ast.accept(&mut visitor);
             match eval_result {
                 Ok(eval) => Ok(CString::new(eval.to_string()).unwrap()),
                 Err(e) => Err(e),

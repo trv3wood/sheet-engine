@@ -29,13 +29,17 @@ pub Condition: Condition = {
     "<"  <CellRef> => Condition::PredCell(Op::Lt, <>),
     "<=" <CellRef> => Condition::PredCell(Op::Le, <>),
     #[precedence(level="2")]
-    <r"#\S+"> =>? Condition::regex(&<>[1..]).map_err(|ferr| {ParseError::User {error: ferr}})
+    <RegExpr> =>? Condition::regex(&<>[1..].trim_matches('"').to_string()).map_err(|ferr| {ParseError::User {error: ferr}})
 };
+
+RegExpr: &'input str = r#"r"[^"]*""#;
+StrLiteral: &'input str = r#""[^"]*""#;
 
 pub PrimitiveType: Eval = {
     <Boolean> => Eval::Boolean(<>),
     <Int> =>  Eval::Integer(<>),
     <Float> => Eval::Float(<>),
+    <StrLiteral> => Eval::Text(<>.trim_matches('"').to_string())
 };
 
 CellRef: Cell = {

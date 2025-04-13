@@ -62,14 +62,16 @@ PrimaryExpr: Box<Formula> = {
     <Boolean> => Box::new(ast::Formula::Bool(<>)),
     <Int> => Box::new(ast::Formula::Integer(<>)),
     <Float> => Box::new(ast::Formula::Float(<>)),
-    <StrLiteral> => Box::new(ast::Formula::Text(<>.trim_matches('"').to_string())),
+    <StrLiteral> => Box::new(ast::Formula::Text(<>.to_string())),
     <CellRef> => Box::new(ast::Formula::CellRef(<>)),
     <Range> => Box::new(ast::Formula::RangeRef(<>)),
     <f:FnCall> => Box::new(ast::Formula::Func(f.0, f.1)),
+    <RegExpr> => Box::new(ast::Formula::Regex(<>.to_string())),
     "(" <LogicalOrExpr> ")" => <>,
 };
 
 StrLiteral: &'input str = r#""[^"]*""#;
+RegExpr: &'input str = r#"r"[^"]*""#;
 
 FnCall: (Names, Vec<ast::Formula>) = {
     <i:Ident> "(" <a:Args> ")" => (i, a),
@@ -98,7 +100,7 @@ Range: CellRange = {
 };
 
 CellRef: Cell = {
-    <r:r"[A-Za-z]+\$?[0-9]+"> => Cell::from(r)
+    <r:r"[A-Z]+[1-9]\d*"> => Cell::from(r)
 };
 
 // 浮点数（必须包含小数点或科学计数法）

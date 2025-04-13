@@ -21,7 +21,7 @@ pub enum Op {
     Join,
 }
 
-#[derive(Debug, PartialEq, FnCall)]
+#[derive(Debug, PartialEq, FnCall, Clone)]
 pub enum Names {
     SUM,
     COUNT,
@@ -45,6 +45,8 @@ use std::fmt::Display;
 use formula_macros::{FnCall, Short};
 use lalrpop_util::ParseError;
 
+use crate::cell::Cell;
+
 #[derive(Debug, Short)]
 pub enum FormulaErr {
     Utf8Error(String),
@@ -52,7 +54,7 @@ pub enum FormulaErr {
     TypeError(String),
     ValueError(String),
     NameError(String),
-    IndexError(String),
+    IndexError(Cell),
     ArgError(String),
     OverflowError,
     UnknownError(String),
@@ -98,7 +100,7 @@ impl std::error::Error for FormulaErr {
             FormulaErr::TypeError(s) => s,
             FormulaErr::ValueError(s) => s,
             FormulaErr::NameError(s) => s,
-            FormulaErr::IndexError(s) => s,
+            FormulaErr::IndexError(_) => "Index Error",
             FormulaErr::ArgError(s) => s,
             FormulaErr::OverflowError => "Overflow Error",
             FormulaErr::UnknownError(s) => s,

@@ -12,8 +12,9 @@ macro_rules! generate_binop_method {
                 (Eval::Integer(l), Eval::Integer(r)) => Eval::Integer(l $op r),
                 (Eval::Integer(l), Eval::Float(r)) => Eval::Float(*l as f64 $op *r),
                 (Eval::Float(l), Eval::Integer(r)) => Eval::Float(*l $op *r as f64),
+                (Eval::Float(l), Eval::Float(r)) => Eval::Float(l $op r),
                 $($extra)*
-                _ => Eval::Float(self.to_f64() $op rhs.to_f64()),
+                _ => Eval::Empty,
             }
         }
     };
@@ -38,6 +39,8 @@ impl PartialEq for Eval {
             (Eval::Integer(l), Eval::Integer(r)) => l == r,
             (Eval::Integer(l), Eval::Float(r)) => *l as f64 == *r,
             (Eval::Float(l), Eval::Integer(r)) => *l == *r as f64,
+            (Eval::Text(s0), Eval::Text(s1)) => s0 == s1,
+            (Eval::Float(l), Eval::Float(r)) => l == r,
             _ => false,
         }
     }
@@ -48,19 +51,9 @@ impl PartialOrd for Eval {
             (Eval::Integer(l), Eval::Integer(r)) => i32::partial_cmp(l, r),
             (Eval::Integer(l), Eval::Float(r)) => f64::partial_cmp(&(*l as f64), r),
             (Eval::Float(l), Eval::Integer(r)) => f64::partial_cmp(l, &(*r as f64)),
+            (Eval::Float(l), Eval::Float(r)) => f64::partial_cmp(l, r),
+            (Eval::Text(s0), Eval::Text(s1)) => String::partial_cmp(s0, s1),
             _ => None,
-        }
-    }
-}
-impl TryInto<String> for Eval {
-    type Error = FormulaErr;
-    fn try_into(self) -> Result<String, Self::Error> {
-        match self {
-            Eval::Text(s) => Ok(s),
-            _ => Err(FormulaErr::TypeError(format!(
-                "Cannot convert {:?} to string, try adding quotes",
-                self
-            ))),
         }
     }
 }
@@ -88,6 +81,16 @@ impl TryFrom<Eval> for i32 {
         }
     }
 }
+impl From<Eval> for String {
+    fn from(value: Eval) -> Self {
+        value.to_string()
+    }
+}
+impl From<Eval> for f64 {
+    fn from(value: Eval) -> Self {
+        value.to_f64()
+    }
+}
 impl ToString for Eval {
     fn to_string(&self) -> String {
         match self {
@@ -112,8 +115,7 @@ impl Eval {
         match self {
             Eval::Float(n) => *n,
             Eval::Integer(n) => *n as f64,
-            Eval::Boolean(b) => *b as i32 as f64,
-            _ => 0.0,
+            _ => f64::NAN,
         }
     }
     pub fn to_bool(&self) -> bool {
@@ -128,12 +130,17 @@ impl Eval {
         match self {
             Eval::Integer(n) => *n,
             Eval::Float(n) => *n as i32,
-            Eval::Boolean(b) => *b as i32,
             _ => 0,
         }
     }
     pub fn is_empty(&self) -> bool {
         return Eval::Empty == *self;
+    }
+    pub fn try_into_string(self) -> Result<String, FormulaErr> {
+        match self {
+            Eval::Text(s) => Ok(s),
+            _ => Err(FormulaErr::TypeError(format!("{:?} is not a string", self))),
+        }
     }
 }
 impl Add for Eval {
@@ -165,7 +172,10 @@ impl Mul for Eval {
 }
 
 impl Div for Eval {
-    generate_binop_method!(div, /,);
+    type Output = Eval;
+    fn div(self, rhs: Self) -> Self::Output {
+        Eval::Float(self.to_f64() / rhs.to_f64())
+    }
 }
 
 impl Neg for Eval {
@@ -179,9 +189,4 @@ impl Neg for Eval {
             _ => return self,
         }
     }
-}
-
-pub trait Evaluate<T> {
-    type Output: ?Sized;
-    fn eval(&self, datamodel: T) -> Self::Output;
 }
