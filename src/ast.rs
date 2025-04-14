@@ -6,7 +6,7 @@ use crate::{
     visitor::FormulaVisitor,
 };
 /// 表示公式的抽象法树
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Formula {
     Bool(bool),
     /// 浮点数

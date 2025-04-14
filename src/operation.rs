@@ -1,7 +1,7 @@
 /// 运算符
 ///
 /// Operator
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Op {
     Add,
     Sub,

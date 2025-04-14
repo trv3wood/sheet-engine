@@ -4,8 +4,7 @@
  */
 use crate::ffi::Sheet;
 use std::{
-    os::raw::{c_char, c_void},
-    panic, ptr,
+    collections::HashMap, os::raw::{c_char, c_void}, panic, ptr, sync::RwLock
 };
 
 use lalrpop_util::lalrpop_mod;
@@ -27,9 +26,28 @@ lazy_static! {
     static ref PRIMETIVE_PARSER: condition::PrimitiveTypeParser =
         condition::PrimitiveTypeParser::new();
     static ref PARSER: formula::ExprParser = formula::ExprParser::new();
+    static ref PARSER_CACHE: RwLock<HashMap<String, ast::Formula>> = RwLock::new(HashMap::new());
 }
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 use std::ffi::{CStr, CString};
+
+fn parse_formula(input_str: &str) -> Result<ast::Formula, FormulaErr> {
+    // 检查缓存
+    if let Some(ast) = PARSER_CACHE.read().unwrap().get(input_str) {
+        #[cfg(debug_assertions)]
+        eprintln!("{} -> Cached AST: {:?}", input_str, ast);
+
+        return Ok(ast.clone());
+    }
+    // 解析公式
+    let ast = PARSER.parse(input_str).map_err(|e| FormulaErr::from(e))?;
+    // 存入缓存
+    PARSER_CACHE.write().unwrap().insert(input_str.to_string(), ast.clone());
+    #[cfg(debug_assertions)]
+    eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
+
+    Ok(ast)
+}
 
 /// 解析公式并使用提供的模型对其进行评估。
 /// 该函数是 C++ 调用 Rust 的入口点。
@@ -58,11 +76,7 @@ pub extern "C" fn rust_parse_data_entry_point(
                 .to_str()
                 .map_err(|e| FormulaErr::Utf8Error(e.to_string()))?;
             // 业务逻辑解析
-            let ast = PARSER
-                .parse(&input_str[1..])
-                .map_err(|e| FormulaErr::from(e))?;
-            #[cfg(debug_assertions)]
-            eprintln!("{} -> Parsed AST: {:?}", input_str, ast);
+            let ast = parse_formula(&input_str[1..])?;
             // 执行评估（假设 eval 返回 Result 类型）
             let sheet = Sheet::new(model_ptr);
             let mut visitor = EvalVisitor::new(sheet);

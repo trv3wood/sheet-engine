@@ -64,7 +64,7 @@ impl Cell {
     /// let cell2 = Cell { col: 1, row: 1 };
     /// let ptr = /* sheet ptr */;
     /// let sheet: Sheet = Sheet::new(ptr);
-    /// assert_eq!(cell1.range_max(&cell2, &sheet), 0.0);
+    /// assert_eq!(cell1.max(&cell2, &sheet), 0.0);
     pub fn max(&self, other: &Self, sheet: &Sheet) -> Result<f64, FormulaErr> {
         sheet.fold_range_f64(self, other, f64::NEG_INFINITY, |acc, f| acc.max(*f))
     }
@@ -152,7 +152,7 @@ impl std::fmt::Display for Cell {
 }
 
 /// 单元格范围
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum CellRange {
     /// 行范围 eg. `1:2`
     RowRange(usize, usize),
