@@ -33,13 +33,13 @@ pub Condition: Condition = {
 };
 
 RegExpr: &'input str = r#"r"[^"]*""#;
-StrLiteral: &'input str = r#""[^"]*""#;
+StrLiteral: &'input str = r"#\S+#";
 
 pub PrimitiveType: Eval = {
     <Boolean> => Eval::Boolean(<>),
     <Int> =>  Eval::Integer(<>),
     <Float> => Eval::Float(<>),
-    <StrLiteral> => Eval::Text(<>.trim_matches('"').to_string())
+    <StrLiteral> => Eval::Text(<>.trim_matches('#').to_string())
 };
 
 CellRef: Cell = {

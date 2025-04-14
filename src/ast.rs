@@ -56,7 +56,8 @@ impl Formula {
             Formula::CellRef(cell) => visitor.visit_cellref(cell),
             Formula::RangeRef(range) => visitor.visit_rangeref(range),
             Formula::Func(ident, args) => visitor.visit_func(ident, args),
-            Formula::Regex(s) | Formula::Text(s) => visitor.visit_str(s),
+            Formula::Text(s) => visitor.visit_str(s),
+            Formula::Regex(s) => visitor.visit_regex(s)
         }
     }
 }

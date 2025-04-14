@@ -32,6 +32,8 @@ pub trait FormulaVisitor<T> {
     fn visit_func(&mut self, ident: &Names, args: &Vec<Self::AstNode>) -> T;
 
     fn visit_str(&mut self, s: &str) -> T;
+    
+    fn visit_regex(&mut self, r: &str) -> T;
 }
 
 pub struct EvalVisitor {
@@ -159,10 +161,10 @@ impl EvalVisitor {
             ));
         }
         let (area, cond) = (&args[0], &args[1].accept(self)?);
-        dbg!(cond);
         let cond = CONDITION_PARSER
             .parse(&cond.to_string())
             .map_err(|e| FormulaErr::from(e))?;
+        dbg!(&cond);
         let area: &CellRange = area.try_into()?;
         area.countif(&self.sheet, &cond)
             .map(|i| Eval::Integer(i as i32))
@@ -274,7 +276,7 @@ impl FormulaVisitor<EvalResult> for EvalVisitor {
                 Names::MIN => range.min(&self.sheet).map(Eval::Float),
                 Names::AND => Ok(Eval::Boolean(range.all(&self.sheet))),
                 Names::OR => Ok(Eval::Boolean(range.any(&self.sheet))),
-                _ => unreachable!(),
+                _ => Ok(Eval::Empty)
             },
             None => Ok(Eval::Empty),
         }
@@ -282,8 +284,13 @@ impl FormulaVisitor<EvalResult> for EvalVisitor {
     fn visit_str(&mut self, s: &str) -> EvalResult {
         match self.actions.last() {
             Some(Names::COUNT) => Ok(Eval::Integer(1)),
-            Some(Names::COUNTIF) | Some(Names::SUMIF) => Ok(Eval::Text(s.to_string())),
             _ => Ok(Eval::Text(s.trim_matches('"').to_string())),
+        }
+    }
+    fn visit_regex(&mut self, r: &str) -> EvalResult {
+        match self.actions.last() {
+            Some(Names::COUNT) => Ok(Eval::Integer(1)),
+            _ => Ok(Eval::Text(r.to_string()))
         }
     }
     fn visit_unary_op(&mut self, op: &Op, expr: &Formula) -> EvalResult {
